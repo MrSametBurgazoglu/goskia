@@ -7,6 +7,11 @@
 #include "include/core/SkRRect.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkBitmap.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkSamplingOptions.h"
+#include "include/core/SkClipOp.h"
 
 struct goskia_surface { SkSurface* surface; };
 struct goskia_canvas  { SkCanvas*  canvas;  };  // non-owning; tied to surface lifetime
@@ -114,4 +119,138 @@ extern "C" int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstR
   auto info = SkImageInfo::MakeN32Premul(s->surface->width(), s->surface->height());
   bool ok = s->surface->readPixels(info, dst, (size_t)dstRowBytes, 0, 0);
   return ok ? 1 : 0;
+}
+
+// --- Canvas state ------------------------------------------------------------
+
+extern "C" int goskia_canvas_save(goskia_canvas* c) {
+  if (!c || !c->canvas) return 0;
+  return c->canvas->save();
+}
+
+extern "C" void goskia_canvas_restore(goskia_canvas* c) {
+  if (!c || !c->canvas) return;
+  c->canvas->restore();
+}
+
+extern "C" void goskia_canvas_restore_to_count(goskia_canvas* c, int count) {
+  if (!c || !c->canvas) return;
+  c->canvas->restoreToCount(count);
+}
+
+extern "C" int goskia_canvas_save_layer_alpha(goskia_canvas* c, float l, float t,
+                                              float r, float b, uint8_t alpha) {
+  if (!c || !c->canvas) return 0;
+  SkRect bounds = SkRect::MakeLTRB(l, t, r, b);
+  return c->canvas->saveLayerAlpha(&bounds, alpha);
+}
+
+extern "C" void goskia_canvas_translate(goskia_canvas* c, float dx, float dy) {
+  if (!c || !c->canvas) return;
+  c->canvas->translate(dx, dy);
+}
+
+extern "C" void goskia_canvas_clip_rect(goskia_canvas* c, float l, float t,
+                                        float r, float b) {
+  if (!c || !c->canvas) return;
+  c->canvas->clipRect(SkRect::MakeLTRB(l, t, r, b), SkClipOp::kIntersect, true);
+}
+
+// rrect_from builds an SkRRect from the 8-float corner layout the header
+// documents. Kept as a helper so every radii consumer agrees on the order.
+static SkRRect rrect_from(float l, float t, float r, float b, const float* radii) {
+  SkRRect rr;
+  SkVector corners[4] = {
+      {radii[0], radii[1]}, {radii[2], radii[3]},
+      {radii[4], radii[5]}, {radii[6], radii[7]},
+  };
+  rr.setRectRadii(SkRect::MakeLTRB(l, t, r, b), corners);
+  return rr;
+}
+
+extern "C" void goskia_canvas_clip_rrect(goskia_canvas* c, float l, float t,
+                                         float r, float b, const float* radii) {
+  if (!c || !c->canvas || !radii) return;
+  c->canvas->clipRRect(rrect_from(l, t, r, b, radii), SkClipOp::kIntersect, true);
+}
+
+extern "C" void goskia_canvas_clear(goskia_canvas* c, uint32_t argb) {
+  if (!c || !c->canvas) return;
+  c->canvas->clear(SkColor(argb));
+}
+
+// --- Rounded rectangles with per-corner radii ---------------------------------
+
+extern "C" void goskia_canvas_draw_rrect_corners(goskia_canvas* c, float l,
+                                                 float t, float r, float b,
+                                                 const float* radii,
+                                                 goskia_paint* p) {
+  if (!c || !c->canvas || !radii || !p) return;
+  c->canvas->drawRRect(rrect_from(l, t, r, b, radii), p->paint);
+}
+
+extern "C" void goskia_canvas_draw_drrect(goskia_canvas* c,
+                                          float ol, float ot, float orr, float ob,
+                                          const float* outerRadii,
+                                          float il, float it, float ir, float ib,
+                                          const float* innerRadii,
+                                          goskia_paint* p) {
+  if (!c || !c->canvas || !outerRadii || !innerRadii || !p) return;
+  c->canvas->drawDRRect(rrect_from(ol, ot, orr, ob, outerRadii),
+                        rrect_from(il, it, ir, ib, innerRadii), p->paint);
+}
+
+// --- Images --------------------------------------------------------------------
+
+struct goskia_image { sk_sp<SkImage> image; };
+
+// image_from_copy allocates a bitmap of `info`, copies the caller's rows in,
+// and snapshots it as an immutable SkImage. The copy is the contract: the Go
+// slice behind `pixels` is free the moment the constructor returns.
+static goskia_image* image_from_copy(const SkImageInfo& info, const void* pixels,
+                                     int rowBytes) {
+  SkBitmap bitmap;
+  if (!bitmap.tryAllocPixels(info)) return nullptr;
+  SkPixmap src(info, pixels, (size_t)rowBytes);
+  if (!bitmap.writePixels(src, 0, 0)) return nullptr;
+  bitmap.setImmutable();
+  auto image = SkImages::RasterFromBitmap(bitmap);
+  if (!image) return nullptr;
+  return new goskia_image{std::move(image)};
+}
+
+extern "C" goskia_image* goskia_image_new_rgba_unpremul(const void* pix, int width,
+                                                        int height, int rowBytes) {
+  if (!pix || width <= 0 || height <= 0) return nullptr;
+  auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType,
+                                kUnpremul_SkAlphaType);
+  return image_from_copy(info, pix, rowBytes);
+}
+
+extern "C" goskia_image* goskia_image_new_a8(const void* alpha, int width,
+                                             int height, int rowBytes) {
+  if (!alpha || width <= 0 || height <= 0) return nullptr;
+  return image_from_copy(SkImageInfo::MakeA8(width, height), alpha, rowBytes);
+}
+
+extern "C" void goskia_image_delete(goskia_image* img) {
+  delete img;
+}
+
+extern "C" void goskia_canvas_draw_image(goskia_canvas* c, goskia_image* img,
+                                         float x, float y, goskia_paint* p) {
+  if (!c || !c->canvas || !img || !img->image) return;
+  c->canvas->drawImage(img->image, x, y, SkSamplingOptions(),
+                       p ? &p->paint : nullptr);
+}
+
+extern "C" void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* img,
+                                              float sl, float st, float sr, float sb,
+                                              float dl, float dt, float dr, float db,
+                                              goskia_paint* p) {
+  if (!c || !c->canvas || !img || !img->image) return;
+  c->canvas->drawImageRect(img->image, SkRect::MakeLTRB(sl, st, sr, sb),
+                           SkRect::MakeLTRB(dl, dt, dr, db), SkSamplingOptions(),
+                           p ? &p->paint : nullptr,
+                           SkCanvas::kFast_SrcRectConstraint);
 }

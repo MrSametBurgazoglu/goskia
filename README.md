@@ -20,22 +20,31 @@ consumer implements its own Canvas interface against this API behind a
 ## Status
 
 Drawing pipeline **working** — cgo -> libskia.a -> render -> readback, proven by
-tests. Backed by the rust-skia 0.99.0 prebuilt `libskia.a` (Skia milestone m150).
+tests. Backed by the rust-skia 0.99.0 prebuilt `libskia.a` (Skia milestone
+m150), which is **committed to the repo** (14 MB) so the module builds straight
+out of the read-only Go module cache with zero setup.
 
-Go API so far:
-- `NewRasterSurface(w, h)` — CPU-backed N32-premul surface.
-- `Surface.Canvas()`, `Canvas.DrawRect(l, t, r, b, *Paint)`.
-- `Paint.NewPaint / SetColor(rgba) / SetAntiAlias(bool) / Delete`.
-- `Surface.ReadPixels() []byte` — read back rendered pixels (BGRA-8888 on linux-le).
+Go API:
+- `NewRasterSurface(w, h)` — CPU-backed N32-premul surface;
+  `ReadPixels() []byte` (BGRA-8888 on linux-le), `SavePNG`.
+- Canvas state: `Save / Restore / RestoreToCount / SaveLayerAlpha`,
+  `Translate`, `ClipRect`, `ClipRRect` (per-corner), `Clear`.
+- Geometry: `DrawRect`, `DrawRRect`, `DrawRRectCorners` (per-corner),
+  `DrawDRRect` (border rings), `DrawPath` (move/line/quad/close).
+- `Paint`: color (0xAARRGGBB), anti-alias, fill/stroke style, stroke width.
+- Images: `NewImageRGBA` (unpremul, copied), `NewImageA8` (mask; draws in the
+  paint's colour), `Canvas.DrawImage / DrawImageRect` (nearest sampling —
+  consumers scale on the CPU with the filter they want before upload).
 
-GPU (GL) and text (SkShaper / SkParagraph) are later phases.
+GPU (GL) and text (SkShaper / SkParagraph) are later phases; text deliberately
+so — the consuming engine shapes with HarfBuzz and rasterises with FreeType,
+and hands this library finished masks.
 
 ## Quick start (linux x86_64)
 
 ```sh
 git clone https://github.com/MrSametBurgazoglu/goskia.git
 cd goskia
-go run scripts/fetch-libskia.go   # sha256-verified; downloads ~4 MB
 CC=clang CXX=clang++ go test .    # needs system freetype + fontconfig
 ```
 

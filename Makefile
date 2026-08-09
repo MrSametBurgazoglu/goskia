@@ -1,5 +1,8 @@
-# goskia Makefile. libskia.a is fetched (never committed); run `make deps` once
-# before `make test`/`make build` on a fresh clone.
+# goskia Makefile. libskia.a is COMMITTED to the repo (14 MB, far under
+# GitHub's 100 MB per-file limit), so a fresh clone — and, critically, the Go
+# module cache, which is read-only and can never be written to after download —
+# builds with zero setup. `make deps` re-downloads and re-verifies it, which is
+# how the pin is upgraded, not how a build is bootstrapped.
 
 GOFLAGS ?=
 CC_CXX  := CC=clang CXX=clang++
@@ -26,6 +29,6 @@ vet:
 fmt:
 	gofmt -w .
 
-## clean: remove the fetched libskia.a
+## clean: remove build artifacts (libskia.a is committed and stays)
 clean:
-	rm -f deps/linux_amd64/libskia.a
+	go clean

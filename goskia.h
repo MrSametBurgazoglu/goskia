@@ -45,6 +45,59 @@ void goskia_path_close(goskia_path* p);
 // Reads the whole surface into dst. dst must hold width*height*4 bytes;
 // dstRowBytes must be width*4. Returns 1 on success, 0 on failure.
 int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstRowBytes);
+
+// --- Canvas state ---------------------------------------------------------
+// save/restore mirror SkCanvas exactly: save returns the depth *before* the
+// save, restore_to_count rewinds to a depth save returned.
+int  goskia_canvas_save(goskia_canvas* c);
+void goskia_canvas_restore(goskia_canvas* c);
+void goskia_canvas_restore_to_count(goskia_canvas* c, int count);
+// Begins an offscreen layer over bounds, composited at alpha (0..255) by the
+// matching restore.
+int  goskia_canvas_save_layer_alpha(goskia_canvas* c, float l, float t,
+                                    float r, float b, uint8_t alpha);
+void goskia_canvas_translate(goskia_canvas* c, float dx, float dy);
+// Clips intersect the current clip (SkClipOp::kIntersect), anti-aliased.
+void goskia_canvas_clip_rect(goskia_canvas* c, float l, float t, float r, float b);
+// radii: 8 floats, SkRRect corner order — UL.x, UL.y, UR.x, UR.y, LR.x, LR.y,
+// LL.x, LL.y. The same layout everywhere a radii pointer appears below.
+void goskia_canvas_clip_rrect(goskia_canvas* c, float l, float t, float r,
+                              float b, const float* radii);
+void goskia_canvas_clear(goskia_canvas* c, uint32_t argb);
+
+// --- Rounded rectangles with per-corner radii ------------------------------
+void goskia_canvas_draw_rrect_corners(goskia_canvas* c, float l, float t,
+                                      float r, float b, const float* radii,
+                                      goskia_paint* p);
+// Fills the region between two rounded rects — a border ring in one call.
+void goskia_canvas_draw_drrect(goskia_canvas* c,
+                               float ol, float ot, float orr, float ob,
+                               const float* outerRadii,
+                               float il, float it, float ir, float ib,
+                               const float* innerRadii,
+                               goskia_paint* p);
+
+// --- Images -----------------------------------------------------------------
+// Both constructors copy the pixels, so the Go slice may be reused or
+// collected immediately after the call. Delete when done.
+typedef struct goskia_image goskia_image;
+// pix: RGBA8888, NOT premultiplied (Skia converts on draw).
+goskia_image* goskia_image_new_rgba_unpremul(const void* pix, int width,
+                                             int height, int rowBytes);
+// alpha: 8-bit coverage. An A8 image draws in the paint's colour, which is
+// the glyph-mask and shadow-mask path.
+goskia_image* goskia_image_new_a8(const void* alpha, int width, int height,
+                                  int rowBytes);
+void goskia_image_delete(goskia_image* img);
+// p may be NULL for a plain source-over blit. Sampling is nearest: the engine
+// scales on the CPU with the filter it wants, and a resampling blit would
+// soften what it already sharpened.
+void goskia_canvas_draw_image(goskia_canvas* c, goskia_image* img,
+                              float x, float y, goskia_paint* p);
+void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* img,
+                                   float sl, float st, float sr, float sb,
+                                   float dl, float dt, float dr, float db,
+                                   goskia_paint* p);
 #ifdef __cplusplus
 }
 #endif
