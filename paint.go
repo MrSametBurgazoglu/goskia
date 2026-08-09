@@ -37,6 +37,31 @@ func (p *Paint) SetAntiAlias(on bool) {
 	C.goskia_paint_set_anti_alias(p.ptr, v)
 }
 
+// PaintStyle selects fill vs. stroke. Values match SkPaint::Style ordering
+// (kFill_Style=0, kStroke_Style=1) as exposed by the C shim.
+type PaintStyle int
+
+const (
+	PaintFill   PaintStyle = 0
+	PaintStroke PaintStyle = 1
+)
+
+// SetStyle sets the paint to fill or stroke geometry.
+func (p *Paint) SetStyle(style PaintStyle) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_paint_set_style(p.ptr, C.int(style))
+}
+
+// SetStrokeWidth sets the stroke width; only meaningful after SetStyle(PaintStroke).
+func (p *Paint) SetStrokeWidth(width float32) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_paint_set_stroke_width(p.ptr, C.float(width))
+}
+
 // Delete releases the paint. Idempotent.
 func (p *Paint) Delete() {
 	if p == nil || p.ptr == nil {

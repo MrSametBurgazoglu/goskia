@@ -7,7 +7,12 @@ package goskia
 */
 import "C"
 
-import "unsafe"
+import (
+	"image"
+	"image/png"
+	"os"
+	"unsafe"
+)
 
 // Surface is a CPU-backed Skia drawing target.
 type Surface struct {
@@ -72,4 +77,29 @@ func (s *Surface) Delete() {
 	C.goskia_surface_delete(s.ptr)
 	s.ptr = nil
 	s.canvas = nil
+}
+
+// SavePNG reads the surface pixels and writes them to path as an 8-bit RGBA PNG.
+// The surface stores N32 premul which reads back as BGRA-8888 on little-endian;
+// the B and R channels are swapped to produce a correct RGBA image.
+func (s *Surface) SavePNG(path string) error {
+	if s == nil || s.ptr == nil {
+		return os.ErrInvalid
+	}
+	pixels := s.ReadPixels()
+	if pixels == nil {
+		return os.ErrInvalid
+	}
+	img := image.NewRGBA(image.Rect(0, 0, s.width, s.height))
+	for i := 0; i+3 < len(pixels); i += 4 {
+		b, g, r, a := pixels[i], pixels[i+1], pixels[i+2], pixels[i+3]
+		rgba := img.Pix[i : i+4]
+		rgba[0], rgba[1], rgba[2], rgba[3] = r, g, b, a
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return png.Encode(f, img)
 }
