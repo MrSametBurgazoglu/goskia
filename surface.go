@@ -69,6 +69,17 @@ func (s *Surface) ReadPixels() []byte {
 	return buf
 }
 
+// ReadPixelsInto copies the whole surface into dst (N32 premul, width*height*4
+// bytes) without allocating. Reports success. The allocating ReadPixels stays
+// for callers that want a fresh slice; a per-frame reader reuses one buffer
+// through this instead.
+func (s *Surface) ReadPixelsInto(dst []byte, rowBytes int) bool {
+	if s == nil || s.ptr == nil || len(dst) < s.width*s.height*4 || rowBytes < s.width*4 {
+		return false
+	}
+	return C.goskia_surface_read_pixels(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes)) != 0
+}
+
 // Delete releases the surface. Idempotent.
 func (s *Surface) Delete() {
 	if s == nil || s.ptr == nil {
