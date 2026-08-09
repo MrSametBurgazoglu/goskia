@@ -30,3 +30,18 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# --- Skia prebuilt libs (fetched, never committed) ---
+# Prebuilt Skia static library — fetched via `make deps`, never committed.
+# ~150 MB; committing it would bloat every clone permanently (git retains
+# history). Same policy as v8go's libv8.a.
+deps/*/libskia*.a
+deps/*/libskia*.lib
+deps/*/libskshaper*.a
+deps/*/libskparagraph*.a
+
+# Build artifacts
+*.o
+*.obj
+build/
+.cache/
