@@ -1,0 +1,32 @@
+goskia — Third-Party Notices
+============================
+
+This project links against a prebuilt of Skia and exposes it to Go via a
+hand-written extern "C" shim.
+
+Skia
+----
+Copyright (c) 2011 Google Inc. All rights reserved.
+Licensed under the BSD 3-Clause "New" or "Revised" License.
+Full text: deps/linux_amd64/LICENSE_SKIA
+Upstream: https://skia.org
+
+The libskia.a linked here is the rust-skia/skia-binaries release 0.99.0,
+which builds Skia milestone m150
+(commit 90af6f5c5a3ed8788b805fe6ca3fcdf28c2c2bc9). Source:
+https://github.com/rust-skia/skia-binaries/releases
+
+Bundled (statically compiled into the fetched libskia.a by the upstream build)
+- image codecs: libpng, libjpeg-turbo, libwebp, zlib, libexpat
+When a `textlayout` archive variant is used (future, for SkShaper/SkParagraph),
+the build additionally bundles HarfBuzz (MIT) and ICU (ICU License).
+
+System-provided shared libraries required at link/runtime (NOT bundled):
+- freetype2  — FreeType License (FTL) / GPL-2.0
+- fontconfig — MIT
+- libstdc++  — GCC Runtime Library Exception
+
+The rust-skia build scripts themselves are MIT-licensed
+(https://github.com/rust-skia/rust-skia); goskia only consumes their output
+binaries, not the scripts, so the binding obligation on goskia is Skia's
+BSD-3-Clause notice above.
