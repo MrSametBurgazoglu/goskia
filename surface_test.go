@@ -1,5 +1,7 @@
 package goskia
+
 import "testing"
+
 func TestNewRasterSurfaceLinks(t *testing.T) {
 	s := NewRasterSurface(64, 64)
 	if s == nil {

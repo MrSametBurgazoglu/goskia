@@ -34,8 +34,8 @@ import (
 // archive's sha256 (sha256sum of the downloaded .tar.gz) and the matching
 // rust-skia release tag + asset key.
 const (
-	rustSkiaVersion = "0.99.0"        // rust-skia/skia-binaries release tag
-	skiaMilestone   = "m150"          // Skia milestone the .a was built against
+	rustSkiaVersion = "0.99.0" // rust-skia/skia-binaries release tag
+	skiaMilestone   = "m150"   // Skia milestone the .a was built against
 	skiaCommit      = "90af6f5c5a3ed8788b805fe6ca3fcdf28c2c2bc9"
 	archiveKey      = "a25a0fdb7d90429aa2d1-x86_64-unknown-linux-gnu-jpegd-jpege-pdf"
 	archiveSHA256   = "5b776571b11194a9ed3a4c41824b7a4b35a83117aef99eb16a2ad3315db13b5d"
