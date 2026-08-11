@@ -44,7 +44,15 @@ void goskia_path_close(goskia_path* p);
 
 // Reads the whole surface into dst. dst must hold width*height*4 bytes;
 // dstRowBytes must be width*4. Returns 1 on success, 0 on failure.
+//
+// The surface is N32 premultiplied, which on a little-endian machine reads back
+// as BGRA. A caller wanting straight RGBA should use the _rgba variant rather
+// than converting afterwards.
 int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstRowBytes);
+
+// As above, but converts to straight (non-premultiplied) RGBA on the way out,
+// inside Skia. Same buffer requirements.
+int goskia_surface_read_pixels_rgba(goskia_surface* s, void* dst, int dstRowBytes);
 
 // --- Canvas state ---------------------------------------------------------
 // save/restore mirror SkCanvas exactly: save returns the depth *before* the

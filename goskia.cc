@@ -121,6 +121,23 @@ extern "C" int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstR
   return ok ? 1 : 0;
 }
 
+// Read back as straight (non-premultiplied) RGBA, whatever the surface's own
+// layout is.
+//
+// readPixels converts to the destination's SkImageInfo, so naming RGBA_8888 and
+// unpremul here asks Skia to do the channel swizzle and the unpremultiply in
+// its own optimised loops, straight into the caller's buffer. A caller that
+// wants that format was otherwise reading N32 premul and converting it in a
+// second pass over its own copy — two passes over the window and an extra
+// buffer, per frame.
+extern "C" int goskia_surface_read_pixels_rgba(goskia_surface* s, void* dst, int dstRowBytes) {
+  if (!s || !s->surface || !dst) return 0;
+  auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
+                                kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
+  bool ok = s->surface->readPixels(info, dst, (size_t)dstRowBytes, 0, 0);
+  return ok ? 1 : 0;
+}
+
 // --- Canvas state ------------------------------------------------------------
 
 extern "C" int goskia_canvas_save(goskia_canvas* c) {

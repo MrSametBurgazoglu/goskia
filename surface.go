@@ -80,6 +80,21 @@ func (s *Surface) ReadPixelsInto(dst []byte, rowBytes int) bool {
 	return C.goskia_surface_read_pixels(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes)) != 0
 }
 
+// ReadPixelsRGBAInto copies the whole surface into dst as straight
+// (non-premultiplied) RGBA — the layout image.RGBA uses — rather than the
+// surface's own N32 premultiplied BGRA. Same buffer requirements as
+// ReadPixelsInto; reports success.
+//
+// Skia does the swizzle and the unpremultiply during the read, which is why
+// this exists: a caller doing it afterwards pays a second pass over the whole
+// window and needs a staging buffer to do it in.
+func (s *Surface) ReadPixelsRGBAInto(dst []byte, rowBytes int) bool {
+	if s == nil || s.ptr == nil || len(dst) < s.width*s.height*4 || rowBytes < s.width*4 {
+		return false
+	}
+	return C.goskia_surface_read_pixels_rgba(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes)) != 0
+}
+
 // Delete releases the surface. Idempotent.
 func (s *Surface) Delete() {
 	if s == nil || s.ptr == nil {
