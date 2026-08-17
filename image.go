@@ -17,14 +17,16 @@ type Image struct {
 	width, height int
 }
 
-// NewImageRGBA copies non-premultiplied RGBA8888 pixels into an Image.
+// NewImageRGBA copies straight (non-premultiplied) RGBA8888 pixels into an
+// Image: {0xCC,0,0,0x80} is a half-transparent red. Skia premultiplies on
+// draw. rowBytes is the source stride (width*4 for a tight slice).
 //
-// Non-premultiplied because that is what image.RGBA-shaped callers hold; Skia
-// premultiplies on draw. rowBytes is the source stride (width*4 for a tight
-// slice).
+// Note that Go's own image.RGBA is *premultiplied* — a buffer that came out of
+// image/draw, x/image/draw or any hand-written source-over loop wants
+// NewImageRGBAPremul, and uploading it here multiplies its colour channels by
+// alpha a second time.
 func NewImageRGBA(pix []byte, width, height, rowBytes int) *Image {
-	if len(pix) == 0 || width <= 0 || height <= 0 || rowBytes < width*4 ||
-		len(pix) < (height-1)*rowBytes+width*4 {
+	if !validRGBA(pix, width, height, rowBytes) {
 		return nil
 	}
 	img := C.goskia_image_new_rgba_unpremul(unsafe.Pointer(&pix[0]),
@@ -33,6 +35,29 @@ func NewImageRGBA(pix []byte, width, height, rowBytes int) *Image {
 		return nil
 	}
 	return &Image{ptr: img, width: width, height: height}
+}
+
+// NewImageRGBAPremul copies premultiplied RGBA8888 pixels into an Image:
+// {0x66,0,0,0x80} is the same half-transparent red NewImageRGBA spells
+// {0xCC,0,0,0x80}. This is the constructor for an image.RGBA, whose bytes Go
+// defines as premultiplied, and for anything else composited before upload.
+func NewImageRGBAPremul(pix []byte, width, height, rowBytes int) *Image {
+	if !validRGBA(pix, width, height, rowBytes) {
+		return nil
+	}
+	img := C.goskia_image_new_rgba_premul(unsafe.Pointer(&pix[0]),
+		C.int(width), C.int(height), C.int(rowBytes))
+	if img == nil {
+		return nil
+	}
+	return &Image{ptr: img, width: width, height: height}
+}
+
+// validRGBA reports whether pix holds height rows of width RGBA pixels at the
+// given stride — the bounds check both RGBA constructors owe the C side.
+func validRGBA(pix []byte, width, height, rowBytes int) bool {
+	return len(pix) > 0 && width > 0 && height > 0 && rowBytes >= width*4 &&
+		len(pix) >= (height-1)*rowBytes+width*4
 }
 
 // NewImageA8 copies an 8-bit coverage mask into an Image. An A8 image draws in

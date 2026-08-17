@@ -86,12 +86,18 @@ void goskia_canvas_draw_drrect(goskia_canvas* c,
                                goskia_paint* p);
 
 // --- Images -----------------------------------------------------------------
-// Both constructors copy the pixels, so the Go slice may be reused or
+// Every constructor copies the pixels, so the Go slice may be reused or
 // collected immediately after the call. Delete when done.
 typedef struct goskia_image goskia_image;
 // pix: RGBA8888, NOT premultiplied (Skia converts on draw).
 goskia_image* goskia_image_new_rgba_unpremul(const void* pix, int width,
                                              int height, int rowBytes);
+// pix: RGBA8888, ALREADY premultiplied — the form a caller that composited
+// into the buffer itself is holding. Uploading such pixels through the
+// unpremul constructor above makes Skia multiply by alpha a second time, which
+// darkens every translucent pixel; that is what this exists to avoid.
+goskia_image* goskia_image_new_rgba_premul(const void* pix, int width,
+                                           int height, int rowBytes);
 // alpha: 8-bit coverage. An A8 image draws in the paint's colour, which is
 // the glyph-mask and shadow-mask path.
 goskia_image* goskia_image_new_a8(const void* alpha, int width, int height,

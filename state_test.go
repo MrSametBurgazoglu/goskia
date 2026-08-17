@@ -213,6 +213,65 @@ func TestDrawImageRGBA(t *testing.T) {
 	}
 }
 
+// The two RGBA constructors read the same bytes as different colours, and the
+// premul one is the identity on a buffer that was already composited.
+//
+// Half-transparent red is {0xCC,0,0,0x80} straight and {0x66,0,0,0x80}
+// premultiplied. Over white both must land on the same 0xE5 — which is the
+// whole point: uploading premultiplied bytes through the unpremul constructor
+// multiplies by alpha twice and lands on 0xB2 instead, the darkening this
+// pins down.
+func TestDrawImageRGBAPremulVsUnpremul(t *testing.T) {
+	t.Parallel()
+	const w, h = 20, 20
+
+	over := func(pix []byte, upload func([]byte, int, int, int) *Image) (b, g, r uint8) {
+		s := NewRasterSurface(w, h)
+		defer s.Delete()
+		c := s.Canvas()
+		c.Clear(0xFFFFFFFF)
+		img := upload(pix, 4, 4, 16)
+		if img == nil {
+			t.Fatal("upload returned nil")
+		}
+		defer img.Delete()
+		c.DrawImage(img, 8, 8, nil)
+		b, g, r, _ = pixelAt(s.ReadPixels(), w, 9, 9)
+		return b, g, r
+	}
+
+	fill := func(r, g, b, a byte) []byte {
+		pix := make([]byte, 4*4*4)
+		for i := 0; i < len(pix); i += 4 {
+			pix[i], pix[i+1], pix[i+2], pix[i+3] = r, g, b, a
+		}
+		return pix
+	}
+
+	// The near-check is ±1: Skia's own premultiply rounds, so the straight
+	// upload of 0xCC need not reproduce 0x66 exactly.
+	near := func(got, want uint8) bool { return int(got)-int(want) <= 1 && int(want)-int(got) <= 1 }
+
+	straightB, straightG, straightR := over(fill(0xCC, 0, 0, 0x80), NewImageRGBA)
+	premulB, premulG, premulR := over(fill(0x66, 0, 0, 0x80), NewImageRGBAPremul)
+
+	if !near(straightR, 0xE5) || !near(straightG, 0x7F) || !near(straightB, 0x7F) {
+		t.Errorf("straight half-red over white read B=%#x G=%#x R=%#x, want ~7F 7F E5",
+			straightB, straightG, straightR)
+	}
+	if !near(premulR, 0xE5) || !near(premulG, 0x7F) || !near(premulB, 0x7F) {
+		t.Errorf("premultiplied half-red over white read B=%#x G=%#x R=%#x, want ~7F 7F E5",
+			premulB, premulG, premulR)
+	}
+
+	// And the mistake this exists to prevent, stated as a fact about the API:
+	// premultiplied bytes through the straight constructor come out dark.
+	if _, _, wrongR := over(fill(0x66, 0, 0, 0x80), NewImageRGBA); !near(wrongR, 0xB2) {
+		t.Errorf("premul bytes through NewImageRGBA read R=%#x, want ~B2 — the "+
+			"double multiply the premul constructor avoids", wrongR)
+	}
+}
+
 // An A8 image draws in the paint's colour — the glyph-mask contract.
 func TestDrawImageA8TakesPaintColor(t *testing.T) {
 	t.Parallel()

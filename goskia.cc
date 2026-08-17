@@ -253,6 +253,14 @@ extern "C" goskia_image* goskia_image_new_rgba_unpremul(const void* pix, int wid
   return image_from_copy(info, pix, rowBytes);
 }
 
+extern "C" goskia_image* goskia_image_new_rgba_premul(const void* pix, int width,
+                                                      int height, int rowBytes) {
+  if (!pix || width <= 0 || height <= 0) return nullptr;
+  auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType,
+                                kPremul_SkAlphaType);
+  return image_from_copy(info, pix, rowBytes);
+}
+
 extern "C" goskia_image* goskia_image_new_a8(const void* alpha, int width,
                                              int height, int rowBytes) {
   if (!alpha || width <= 0 || height <= 0) return nullptr;
