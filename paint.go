@@ -62,6 +62,50 @@ func (p *Paint) SetStrokeWidth(width float32) {
 	C.goskia_paint_set_stroke_width(p.ptr, C.float(width))
 }
 
+// BlurStyle selects what a blur keeps. Values match SkBlurStyle.
+type BlurStyle int
+
+const (
+	// BlurNormal is fuzzy inside and out — an ordinary drop shadow.
+	BlurNormal BlurStyle = 0
+	// BlurSolid is solid inside, fuzzy outside.
+	BlurSolid BlurStyle = 1
+	// BlurOuter keeps only the fuzz outside the shape.
+	BlurOuter BlurStyle = 2
+	// BlurInner keeps only the fuzz inside it.
+	BlurInner BlurStyle = 3
+)
+
+// SetBlur blurs whatever geometry this paint draws, so a shadow becomes a
+// rounded rect drawn through a blurred paint rather than a coverage mask the
+// caller built pixel by pixel and blitted.
+//
+// sigma is a standard deviation. CSS defines its blur radius as twice one, so a
+// `box-shadow` blur of b is a sigma of b/2.
+//
+// A sigma of zero or less clears the filter. A paint shared across primitives
+// must clear it between them: a blur left set softens everything drawn after.
+func (p *Paint) SetBlur(sigma float32, style BlurStyle) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_paint_set_blur(p.ptr, C.float(sigma), C.int(style))
+}
+
+// SetShader gives the paint a per-pixel colour source, replacing its flat
+// colour. A nil shader clears it — which a shared paint must do between
+// primitives, for the same reason SetBlur must.
+func (p *Paint) SetShader(s *Shader) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	if s == nil || s.ptr == nil {
+		C.goskia_paint_set_shader(p.ptr, nil)
+		return
+	}
+	C.goskia_paint_set_shader(p.ptr, s.ptr)
+}
+
 // Delete releases the paint. Idempotent.
 func (p *Paint) Delete() {
 	if p == nil || p.ptr == nil {

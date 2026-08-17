@@ -57,8 +57,24 @@ prebuilt, verifies its SHA-256, and extracts `libskia.a` + `LICENSE_SKIA` into
 the archive are dropped — goskia writes its own `extern "C"` trampolines over
 raw Skia C++.
 
+## Vendored headers
+
+`deps/include/` is Skia's own `include/` tree at the pinned commit
+(`deps/skia_commit`). Include directives resolve against `deps/`, which is why
+the tree sits one level down.
+
+`deps/modules/skcms/` is the exception, and sits beside `include/` rather than
+inside it because that is where `SkColorSpace.h`'s
+`#include "modules/skcms/skcms.h"` looks. Only two headers are vendored —
+`skcms.h` and the `src/skcms_public.h` it includes — taken from the same Skia
+commit through the googlesource GitHub mirror. Nothing links against skcms
+here; the headers exist so `SkColorSpace.h` compiles, which `SkShader.h` and
+`SkGradient.h` both need and no earlier binding did.
+`scripts/fetch-libskia.go` does not manage them: they belong to the header
+tree, which it does not fetch either.
+
 ## License
 
 - goskia binding code: see [LICENSE](LICENSE).
-- Skia (`libskia.a` + `deps/include/`): BSD-3-Clause — see
+- Skia (`libskia.a` + `deps/include/` + `deps/modules/`): BSD-3-Clause — see
   `deps/linux_amd64/LICENSE_SKIA`.

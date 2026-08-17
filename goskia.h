@@ -106,6 +106,57 @@ void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* img,
                                    float sl, float st, float sr, float sb,
                                    float dl, float dt, float dr, float db,
                                    goskia_paint* p);
+
+// --- Blur -------------------------------------------------------------------
+// Attaches a blur mask filter to the paint, so any geometry it draws comes out
+// blurred rather than the caller building and blitting a coverage mask itself.
+// sigma is a standard deviation — CSS's blur radius is twice one. style is
+// SkBlurStyle: 0 normal, 1 solid, 2 outer, 3 inner. sigma <= 0 clears the
+// filter, which is how a paint reused across primitives gets back to unblurred.
+void goskia_paint_set_blur(goskia_paint* p, float sigma, int style);
+
+// --- Shaders ----------------------------------------------------------------
+// A shader computes a colour per pixel; set on a paint it replaces the paint's
+// flat colour for every primitive drawn with it. These build the gradients.
+//
+// Colours are 0xAARRGGBB, NOT premultiplied. `pos` is one 0..1 stop position
+// per colour, or NULL for evenly spaced; `count` must be at least 2. `tileMode`
+// is SkTileMode — 0 clamp, 1 repeat, 2 mirror, 3 decal — and decides what
+// happens outside the stop range, which is the difference between a gradient
+// and a repeating one. `inPremul` interpolates in premultiplied space, which is
+// what CSS asks for. `lm` is an optional local matrix as 6 floats in SkMatrix's
+// affine row order (scaleX, skewX, transX, skewY, scaleY, transY) — the way an
+// elliptical radial gradient is expressed, the radial factory being circular.
+// Returns NULL on invalid input; delete when done.
+typedef struct goskia_shader goskia_shader;
+// pts: 4 floats, the two endpoints of the gradient line (x0, y0, x1, y1).
+goskia_shader* goskia_shader_new_linear(const float* pts, const uint32_t* argb,
+                                        const float* pos, int count,
+                                        int tileMode, int inPremul,
+                                        const float* lm);
+goskia_shader* goskia_shader_new_radial(float cx, float cy, float radius,
+                                        const uint32_t* argb, const float* pos,
+                                        int count, int tileMode, int inPremul,
+                                        const float* lm);
+// The general radial form: the ramp runs between two circles rather than out
+// from one, so it can start at a non-zero radius. That is what a CSS radial
+// gradient whose first stop is not at zero needs, and what makes a repeating
+// one expressible at all.
+goskia_shader* goskia_shader_new_two_point_conical(
+    float cx0, float cy0, float r0, float cx1, float cy1, float r1,
+    const uint32_t* argb, const float* pos, int count, int tileMode,
+    int inPremul, const float* lm);
+// Sweeps from startAngle to endAngle in degrees, measured from the positive x
+// axis. A CSS conic gradient measures from straight up, which is a rotation in
+// the local matrix.
+goskia_shader* goskia_shader_new_sweep(float cx, float cy, float startAngle,
+                                       float endAngle, const uint32_t* argb,
+                                       const float* pos, int count,
+                                       int tileMode, int inPremul,
+                                       const float* lm);
+void goskia_shader_delete(goskia_shader* s);
+// NULL clears the shader, restoring the paint's flat colour.
+void goskia_paint_set_shader(goskia_paint* p, goskia_shader* s);
 #ifdef __cplusplus
 }
 #endif

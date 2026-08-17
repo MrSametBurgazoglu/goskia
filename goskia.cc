@@ -12,6 +12,15 @@
 #include "include/core/SkPixmap.h"
 #include "include/core/SkSamplingOptions.h"
 #include "include/core/SkClipOp.h"
+#include "include/core/SkMaskFilter.h"
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkShader.h"
+#include "include/core/SkMatrix.h"
+#include "include/core/SkTileMode.h"
+#include "include/core/SkSpan.h"
+#include "include/effects/SkGradient.h"
+
+#include <vector>
 
 struct goskia_surface { SkSurface* surface; };
 struct goskia_canvas  { SkCanvas*  canvas;  };  // non-owning; tied to surface lifetime
@@ -270,4 +279,145 @@ extern "C" void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* im
                            SkRect::MakeLTRB(dl, dt, dr, db), SkSamplingOptions(),
                            p ? &p->paint : nullptr,
                            SkCanvas::kFast_SrcRectConstraint);
+}
+
+// --- Blur ----------------------------------------------------------------------
+
+extern "C" void goskia_paint_set_blur(goskia_paint* p, float sigma, int style) {
+  if (!p) return;
+  // A non-positive sigma clears the filter rather than asking Skia for a blur
+  // of nothing: MakeBlur documents sigma > 0, and a caller reusing one paint
+  // across primitives needs a way back to unblurred.
+  if (!(sigma > 0)) {
+    p->paint.setMaskFilter(nullptr);
+    return;
+  }
+  if (style < 0 || style > kLastEnum_SkBlurStyle) style = kNormal_SkBlurStyle;
+  p->paint.setMaskFilter(SkMaskFilter::MakeBlur((SkBlurStyle)style, sigma));
+}
+
+// --- Shaders -------------------------------------------------------------------
+
+struct goskia_shader { sk_sp<SkShader> shader; };
+
+namespace {
+
+// gradient_input owns the colour and position arrays for the duration of a
+// factory call. SkGradient::Colors holds SkSpans over them and does not copy,
+// so they have to outlive the call that builds the shader — which they do,
+// being locals of the caller below.
+struct gradient_input {
+  std::vector<SkColor4f> colors;
+  std::vector<float> positions;
+};
+
+bool build_gradient_input(const uint32_t* argb, const float* pos, int count,
+                          gradient_input* out) {
+  if (!argb || count < 2) return false;
+  out->colors.reserve(count);
+  for (int i = 0; i < count; i++) {
+    // The Go side passes 0xAARRGGBB, unpremultiplied — SkColor's own order.
+    out->colors.push_back(SkColor4f::FromColor((SkColor)argb[i]));
+  }
+  if (pos) out->positions.assign(pos, pos + count);
+  return true;
+}
+
+// The caller's 6 floats are SkMatrix's affine row order: scaleX, skewX, transX,
+// skewY, scaleY, transY. Null means no local matrix.
+const SkMatrix* build_local_matrix(const float* lm, SkMatrix* storage) {
+  if (!lm) return nullptr;
+  storage->setAll(lm[0], lm[1], lm[2], lm[3], lm[4], lm[5], 0, 0, 1);
+  return storage;
+}
+
+SkGradient make_gradient(const gradient_input& in, int tileMode, int inPremul) {
+  if (tileMode < 0 || tileMode > (int)SkTileMode::kLastTileMode) {
+    tileMode = (int)SkTileMode::kClamp;
+  }
+  SkGradient::Colors colors(
+      SkSpan<const SkColor4f>(in.colors.data(), in.colors.size()),
+      SkSpan<const float>(in.positions.data(), in.positions.size()),
+      (SkTileMode)tileMode);
+  // Premultiplied sRGB is what CSS interpolates gradients in by default, and
+  // is the difference between a fade to transparent that keeps its hue and one
+  // that darkens towards the transparent stop's nominal RGB.
+  SkGradient::Interpolation interpolation{
+      inPremul ? SkGradient::Interpolation::InPremul::kYes
+               : SkGradient::Interpolation::InPremul::kNo,
+      SkGradient::Interpolation::ColorSpace::kSRGB,
+      SkGradient::Interpolation::HueMethod::kShorter,
+  };
+  return SkGradient(colors, interpolation);
+}
+
+goskia_shader* wrap_shader(sk_sp<SkShader> shader) {
+  if (!shader) return nullptr;
+  return new goskia_shader{std::move(shader)};
+}
+
+}  // namespace
+
+extern "C" goskia_shader* goskia_shader_new_linear(const float* pts,
+                                                   const uint32_t* argb,
+                                                   const float* pos, int count,
+                                                   int tileMode, int inPremul,
+                                                   const float* lm) {
+  gradient_input in;
+  if (!pts || !build_gradient_input(argb, pos, count, &in)) return nullptr;
+  SkPoint points[2] = {{pts[0], pts[1]}, {pts[2], pts[3]}};
+  SkMatrix storage;
+  return wrap_shader(SkShaders::LinearGradient(
+      points, make_gradient(in, tileMode, inPremul),
+      build_local_matrix(lm, &storage)));
+}
+
+extern "C" goskia_shader* goskia_shader_new_radial(float cx, float cy, float radius,
+                                                   const uint32_t* argb,
+                                                   const float* pos, int count,
+                                                   int tileMode, int inPremul,
+                                                   const float* lm) {
+  gradient_input in;
+  if (!(radius > 0) || !build_gradient_input(argb, pos, count, &in)) return nullptr;
+  SkMatrix storage;
+  return wrap_shader(SkShaders::RadialGradient(
+      SkPoint::Make(cx, cy), radius, make_gradient(in, tileMode, inPremul),
+      build_local_matrix(lm, &storage)));
+}
+
+extern "C" goskia_shader* goskia_shader_new_two_point_conical(
+    float cx0, float cy0, float r0, float cx1, float cy1, float r1,
+    const uint32_t* argb, const float* pos, int count, int tileMode,
+    int inPremul, const float* lm) {
+  gradient_input in;
+  if (!(r1 > 0) || r0 < 0 || !build_gradient_input(argb, pos, count, &in)) {
+    return nullptr;
+  }
+  SkMatrix storage;
+  return wrap_shader(SkShaders::TwoPointConicalGradient(
+      SkPoint::Make(cx0, cy0), r0, SkPoint::Make(cx1, cy1), r1,
+      make_gradient(in, tileMode, inPremul), build_local_matrix(lm, &storage)));
+}
+
+extern "C" goskia_shader* goskia_shader_new_sweep(float cx, float cy,
+                                                  float startAngle, float endAngle,
+                                                  const uint32_t* argb,
+                                                  const float* pos, int count,
+                                                  int tileMode, int inPremul,
+                                                  const float* lm) {
+  gradient_input in;
+  if (!build_gradient_input(argb, pos, count, &in)) return nullptr;
+  SkMatrix storage;
+  return wrap_shader(SkShaders::SweepGradient(
+      SkPoint::Make(cx, cy), startAngle, endAngle,
+      make_gradient(in, tileMode, inPremul), build_local_matrix(lm, &storage)));
+}
+
+extern "C" void goskia_shader_delete(goskia_shader* s) {
+  delete s;
+}
+
+extern "C" void goskia_paint_set_shader(goskia_paint* p, goskia_shader* s) {
+  if (!p) return;
+  p->paint.setShader(s ? s->shader : nullptr);
 }
