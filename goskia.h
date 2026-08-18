@@ -119,6 +119,23 @@ int goskia_image_scale_pixels(const void* src, int sw, int sh, int srcRowBytes,
 // destination — the raster op Chromium paints an <img> with, fractional
 // rects and all. Both buffers are premultiplied when `premul` is nonzero.
 // The destination is composited over, not cleared. Returns 1 on success.
+// goskia_typeface wraps an SkTypeface built from raw font bytes; wght > 0
+// pins that axis on a variable font. Fonts drawn with it use Skia's own
+// glyph rasterisation — the coverage Chromium composites.
+typedef struct goskia_typeface goskia_typeface;
+goskia_typeface* goskia_typeface_new_from_data(const void* data, size_t len, float wght);
+void goskia_typeface_delete(goskia_typeface* t);
+
+// goskia_draw_glyphs_rgba draws `count` glyphs of a typeface at the given
+// positions (x,y pairs, baseline origin, in pixels) into a premultiplied
+// RGBA8888 buffer, antialiased, unhinted, subpixel-positioned — the way
+// Chromium headless draws text with --font-render-hinting=none and
+// --disable-lcd-text. `argb` is the text color. Returns 1 on success.
+int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowBytes,
+                            goskia_typeface* tf, float size, uint32_t argb,
+                            int embolden, const uint16_t* glyphs,
+                            const float* xy, int count);
+
 int goskia_image_draw_rect_rgba(const void* src, int sw, int sh, int srcRowBytes,
                                 void* dst, int dw, int dh, int dstRowBytes,
                                 float sx0, float sy0, float sx1, float sy1,

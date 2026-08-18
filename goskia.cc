@@ -18,6 +18,14 @@
 #include "include/core/SkMatrix.h"
 #include "include/core/SkTileMode.h"
 #include "include/core/SkSpan.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkFontArguments.h"
+#include "include/core/SkTextBlob.h"
+#include "include/core/SkData.h"
+#include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
+#include <cstring>
 #include "include/effects/SkGradient.h"
 
 #include <vector>
@@ -290,6 +298,61 @@ extern "C" int goskia_image_scale_pixels(const void* src, int sw, int sh, int sr
   // measured against.
   SkSamplingOptions sampling(SkFilterMode::kLinear, SkMipmapMode::kNearest);
   return image->scalePixels(dstPixmap, sampling, SkImage::kDisallow_CachingHint) ? 1 : 0;
+}
+
+struct goskia_typeface { sk_sp<SkTypeface> tf; };
+
+// One font manager for every typeface-from-data: it only exists to run the
+// scanner over the bytes, and building a fontconfig universe per font is
+// pure waste.
+static SkFontMgr* goskia_font_mgr() {
+  static sk_sp<SkFontMgr> mgr =
+      SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
+  return mgr.get();
+}
+
+extern "C" goskia_typeface* goskia_typeface_new_from_data(const void* data, size_t len, float wght) {
+  if (!data || len == 0) return nullptr;
+  auto skdata = SkData::MakeWithCopy(data, len);
+  auto tf = goskia_font_mgr()->makeFromData(skdata, 0);
+  if (!tf) return nullptr;
+  if (wght > 0) {
+    SkFontArguments::VariationPosition::Coordinate coord{
+        SkSetFourByteTag('w', 'g', 'h', 't'), wght};
+    SkFontArguments::VariationPosition pos{&coord, 1};
+    SkFontArguments args;
+    args.setVariationDesignPosition(pos);
+    if (auto cloned = tf->makeClone(args)) tf = cloned;
+  }
+  return new goskia_typeface{std::move(tf)};
+}
+
+extern "C" void goskia_typeface_delete(goskia_typeface* t) { delete t; }
+
+extern "C" int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowBytes,
+                                       goskia_typeface* tf, float size, uint32_t argb,
+                                       int embolden, const uint16_t* glyphs,
+                                       const float* xy, int count) {
+  if (!dst || !tf || !tf->tf || !glyphs || !xy || count <= 0 || size <= 0) return 0;
+  auto dstInfo = SkImageInfo::Make(dw, dh, kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+  auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes);
+  if (!surface) return 0;
+  SkFont font(tf->tf, size);
+  font.setEdging(SkFont::Edging::kAntiAlias);
+  font.setHinting(SkFontHinting::kNone);
+  font.setSubpixel(true);
+  font.setEmbolden(embolden != 0);
+  SkTextBlobBuilder builder;
+  const auto& run = builder.allocRunPos(font, count);
+  std::memcpy(run.glyphs, glyphs, (size_t)count * sizeof(uint16_t));
+  std::memcpy(run.pos, xy, (size_t)count * 2 * sizeof(float));
+  auto blob = builder.make();
+  if (!blob) return 0;
+  SkPaint paint;
+  paint.setColor(argb);
+  paint.setAntiAlias(true);
+  surface->getCanvas()->drawTextBlob(blob, 0, 0, paint);
+  return 1;
 }
 
 extern "C" int goskia_image_draw_rect_rgba(const void* src, int sw, int sh, int srcRowBytes,
