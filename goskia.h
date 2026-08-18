@@ -103,6 +103,16 @@ goskia_image* goskia_image_new_rgba_premul(const void* pix, int width,
 goskia_image* goskia_image_new_a8(const void* alpha, int width, int height,
                                   int rowBytes);
 void goskia_image_delete(goskia_image* img);
+
+// goskia_image_scale_pixels resizes RGBA8888 pixels with Skia's own sampler —
+// bilinear with nearest-mip, the kernel Chromium paints CSS images with at
+// its default (medium) filter quality. src and dst are premultiplied when
+// `premul` is nonzero, straight otherwise; both are tightly described by
+// their row strides. Returns 1 on success, 0 when either pixmap is
+// malformed. The work is synchronous and neither buffer is retained.
+int goskia_image_scale_pixels(const void* src, int sw, int sh, int srcRowBytes,
+                              void* dst, int dw, int dh, int dstRowBytes,
+                              int premul);
 // p may be NULL for a plain source-over blit. Sampling is nearest: the engine
 // scales on the CPU with the filter it wants, and a resampling blit would
 // soften what it already sharpened.

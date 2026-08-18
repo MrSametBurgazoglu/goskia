@@ -117,3 +117,18 @@ func (c *Canvas) DrawImageRect(img *Image, sl, st, sr, sb, dl, dt, dr, db float3
 		C.float(sl), C.float(st), C.float(sr), C.float(sb),
 		C.float(dl), C.float(dt), C.float(dr), C.float(db), paint)
 }
+
+// ScalePixelsPremul resizes premultiplied RGBA8888 pixels with Skia's own
+// sampler — bilinear with nearest-mip, the kernel Chromium paints CSS images
+// with at its default filter quality. Both slices are premultiplied
+// image.RGBA-style rows at the given strides. Returns false when either
+// buffer does not hold its stated geometry.
+func ScalePixelsPremul(src []byte, sw, sh, srcRowBytes int, dst []byte, dw, dh, dstRowBytes int) bool {
+	if !validRGBA(src, sw, sh, srcRowBytes) || !validRGBA(dst, dw, dh, dstRowBytes) {
+		return false
+	}
+	return C.goskia_image_scale_pixels(unsafe.Pointer(&src[0]),
+		C.int(sw), C.int(sh), C.int(srcRowBytes),
+		unsafe.Pointer(&dst[0]),
+		C.int(dw), C.int(dh), C.int(dstRowBytes), 1) != 0
+}
