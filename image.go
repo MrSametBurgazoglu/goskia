@@ -103,7 +103,8 @@ func (c *Canvas) DrawImage(img *Image, x, y float32, p *Paint) {
 }
 
 // DrawImageRect blits the src rectangle of img onto the dst rectangle,
-// scaling with nearest sampling if the two differ.
+// scaling with linear sampling if the two differ — the browser's filter for
+// page images. A 1:1 blit at integer coordinates is unchanged by it.
 func (c *Canvas) DrawImageRect(img *Image, sl, st, sr, sb, dl, dt, dr, db float32, p *Paint) {
 	if c == nil || c.ptr == nil || img == nil || img.ptr == nil {
 		return

@@ -283,8 +283,14 @@ extern "C" void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* im
                                               float dl, float dt, float dr, float db,
                                               goskia_paint* p) {
   if (!c || !c->canvas || !img || !img->image) return;
+  // Linear, not the default nearest: this is the scaling blit, and nearest
+  // turned every image drawn at a size other than its own into blocks —
+  // browsers filter here (Chromium draws page images with linear sampling),
+  // and a 1:1 blit at integer coordinates samples pixel centres either way,
+  // so the unscaled case loses nothing.
   c->canvas->drawImageRect(img->image, SkRect::MakeLTRB(sl, st, sr, sb),
-                           SkRect::MakeLTRB(dl, dt, dr, db), SkSamplingOptions(),
+                           SkRect::MakeLTRB(dl, dt, dr, db),
+                           SkSamplingOptions(SkFilterMode::kLinear),
                            p ? &p->paint : nullptr,
                            SkCanvas::kFast_SrcRectConstraint);
 }
