@@ -292,6 +292,27 @@ extern "C" int goskia_image_scale_pixels(const void* src, int sw, int sh, int sr
   return image->scalePixels(dstPixmap, sampling, SkImage::kDisallow_CachingHint) ? 1 : 0;
 }
 
+extern "C" int goskia_image_draw_rect_rgba(const void* src, int sw, int sh, int srcRowBytes,
+                                           void* dst, int dw, int dh, int dstRowBytes,
+                                           float sx0, float sy0, float sx1, float sy1,
+                                           float dx0, float dy0, float dx1, float dy1,
+                                           int premul) {
+  if (!src || !dst || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return 0;
+  SkAlphaType at = premul ? kPremul_SkAlphaType : kUnpremul_SkAlphaType;
+  auto srcInfo = SkImageInfo::Make(sw, sh, kRGBA_8888_SkColorType, at);
+  SkPixmap srcPixmap(srcInfo, src, (size_t)srcRowBytes);
+  auto image = SkImages::RasterFromPixmap(srcPixmap, nullptr, nullptr);
+  if (!image) return 0;
+  auto dstInfo = SkImageInfo::Make(dw, dh, kRGBA_8888_SkColorType, at);
+  auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes);
+  if (!surface) return 0;
+  SkSamplingOptions sampling(SkFilterMode::kLinear, SkMipmapMode::kNearest);
+  surface->getCanvas()->drawImageRect(image,
+      SkRect::MakeLTRB(sx0, sy0, sx1, sy1), SkRect::MakeLTRB(dx0, dy0, dx1, dy1),
+      sampling, nullptr, SkCanvas::kFast_SrcRectConstraint);
+  return 1;
+}
+
 extern "C" void goskia_canvas_draw_image(goskia_canvas* c, goskia_image* img,
                                          float x, float y, goskia_paint* p) {
   if (!c || !c->canvas || !img || !img->image) return;

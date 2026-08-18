@@ -132,3 +132,21 @@ func ScalePixelsPremul(src []byte, sw, sh, srcRowBytes int, dst []byte, dw, dh, 
 		unsafe.Pointer(&dst[0]),
 		C.int(dw), C.int(dh), C.int(dstRowBytes), 1) != 0
 }
+
+// DrawImageRectPremul maps srcRect of src onto dstRect of dst, sampling
+// bilinearly and clipping to dst — the raster op Chromium paints an <img>
+// with, fractional rects and all. Both buffers are premultiplied
+// image.RGBA-style rows. The destination is composited over, not cleared.
+func DrawImageRectPremul(src []byte, sw, sh, srcRowBytes int,
+	dst []byte, dw, dh, dstRowBytes int,
+	sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1 float64) bool {
+	if !validRGBA(src, sw, sh, srcRowBytes) || !validRGBA(dst, dw, dh, dstRowBytes) {
+		return false
+	}
+	return C.goskia_image_draw_rect_rgba(unsafe.Pointer(&src[0]),
+		C.int(sw), C.int(sh), C.int(srcRowBytes),
+		unsafe.Pointer(&dst[0]),
+		C.int(dw), C.int(dh), C.int(dstRowBytes),
+		C.float(sx0), C.float(sy0), C.float(sx1), C.float(sy1),
+		C.float(dx0), C.float(dy0), C.float(dx1), C.float(dy1), 1) != 0
+}

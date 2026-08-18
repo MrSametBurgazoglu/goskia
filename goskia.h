@@ -113,6 +113,17 @@ void goskia_image_delete(goskia_image* img);
 int goskia_image_scale_pixels(const void* src, int sw, int sh, int srcRowBytes,
                               void* dst, int dw, int dh, int dstRowBytes,
                               int premul);
+
+// goskia_image_draw_rect_rgba maps srcRect of an RGBA8888 image onto dstRect
+// of an RGBA8888 destination, sampling bilinearly, clipped to the
+// destination — the raster op Chromium paints an <img> with, fractional
+// rects and all. Both buffers are premultiplied when `premul` is nonzero.
+// The destination is composited over, not cleared. Returns 1 on success.
+int goskia_image_draw_rect_rgba(const void* src, int sw, int sh, int srcRowBytes,
+                                void* dst, int dw, int dh, int dstRowBytes,
+                                float sx0, float sy0, float sx1, float sy1,
+                                float dx0, float dy0, float dx1, float dy1,
+                                int premul);
 // p may be NULL for a plain source-over blit. Sampling is nearest: the engine
 // scales on the CPU with the filter it wants, and a resampling blit would
 // soften what it already sharpened.
