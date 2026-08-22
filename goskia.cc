@@ -138,6 +138,25 @@ extern "C" int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstR
   return ok ? 1 : 0;
 }
 
+// Read back one rectangle of the surface (N32 premul), rather than all of it.
+//
+// The whole-surface read above is what a caller pays even when it knows only a
+// strip of the window changed: readPixels sizes its copy from the surface, so a
+// one-pixel change still costs a copy of the framebuffer out of Skia. This takes
+// the destination's extent from the caller instead, and srcX/srcY say where in
+// the surface it starts — the same arguments SkSurface::readPixels has always
+// had and this binding did not pass on.
+extern "C" int goskia_surface_read_pixels_rect(goskia_surface* s, void* dst, int dstRowBytes,
+                                               int srcX, int srcY, int width, int height) {
+  if (!s || !s->surface || !dst) return 0;
+  if (width <= 0 || height <= 0) return 0;
+  if (srcX < 0 || srcY < 0) return 0;
+  if (srcX + width > s->surface->width() || srcY + height > s->surface->height()) return 0;
+  auto info = SkImageInfo::MakeN32Premul(width, height);
+  bool ok = s->surface->readPixels(info, dst, (size_t)dstRowBytes, srcX, srcY);
+  return ok ? 1 : 0;
+}
+
 // Read back as straight (non-premultiplied) RGBA, whatever the surface's own
 // layout is.
 //

@@ -49,6 +49,8 @@ void goskia_path_close(goskia_path* p);
 // as BGRA. A caller wanting straight RGBA should use the _rgba variant rather
 // than converting afterwards.
 int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstRowBytes);
+int goskia_surface_read_pixels_rect(goskia_surface* s, void* dst, int dstRowBytes,
+                                    int srcX, int srcY, int width, int height);
 
 // As above, but converts to straight (non-premultiplied) RGBA on the way out,
 // inside Skia. Same buffer requirements.

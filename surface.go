@@ -80,6 +80,30 @@ func (s *Surface) ReadPixelsInto(dst []byte, rowBytes int) bool {
 	return C.goskia_surface_read_pixels(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes)) != 0
 }
 
+// ReadPixelsRectInto copies one rectangle of the surface into dst (N32 premul),
+// starting at dst's first byte and laid out at rowBytes per row. Reports
+// success; false for a rectangle that is empty or reaches outside the surface.
+//
+// ReadPixelsInto is this with the whole surface as the rectangle, and it is what
+// a per-frame reader was using even when it knew a strip of the window had
+// changed — the copy out of Skia is sized by the surface, so a small change cost
+// as much as a large one. Passing the rows that changed makes it cost what it
+// should.
+//
+// rowBytes is the destination's stride, not the rectangle's width, so a caller
+// reading rows [y0, y1) into the middle of a full-width buffer passes
+// dst[y0*stride:] and the same stride it always uses.
+func (s *Surface) ReadPixelsRectInto(dst []byte, rowBytes, srcX, srcY, width, height int) bool {
+	if s == nil || s.ptr == nil || width <= 0 || height <= 0 {
+		return false
+	}
+	if rowBytes < width*4 || len(dst) < (height-1)*rowBytes+width*4 {
+		return false
+	}
+	return C.goskia_surface_read_pixels_rect(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes),
+		C.int(srcX), C.int(srcY), C.int(width), C.int(height)) != 0
+}
+
 // ReadPixelsRGBAInto copies the whole surface into dst as straight
 // (non-premultiplied) RGBA — the layout image.RGBA uses — rather than the
 // surface's own N32 premultiplied BGRA. Same buffer requirements as
