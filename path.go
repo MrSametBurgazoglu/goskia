@@ -44,6 +44,17 @@ func (p *Path) QuadTo(x1, y1, x2, y2 float32) {
 	C.goskia_path_quad_to(p.ptr, C.float(x1), C.float(y1), C.float(x2), C.float(y2))
 }
 
+// CubicTo adds a cubic Bezier segment from the current point through the two
+// control points to (x3, y3). CSS reaches for it in clip-path's path() and in
+// every curve an SVG `d` carries; a quadratic cannot express those exactly.
+func (p *Path) CubicTo(x1, y1, x2, y2, x3, y3 float32) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_path_cubic_to(p.ptr, C.float(x1), C.float(y1),
+		C.float(x2), C.float(y2), C.float(x3), C.float(y3))
+}
+
 // Close closes the current contour with a line back to its MoveTo point.
 func (p *Path) Close() {
 	if p == nil || p.ptr == nil {

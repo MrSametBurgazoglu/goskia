@@ -40,6 +40,10 @@ void goskia_path_delete(goskia_path* p);
 void goskia_path_move_to(goskia_path* p, float x, float y);
 void goskia_path_line_to(goskia_path* p, float x, float y);
 void goskia_path_quad_to(goskia_path* p, float x1, float y1, float x2, float y2);
+// Cubic segments. CSS needs them for clip-path's path() and for any curve an
+// SVG `d` attribute carries, neither of which a quadratic can express exactly.
+void goskia_path_cubic_to(goskia_path* p, float x1, float y1,
+                          float x2, float y2, float x3, float y3);
 void goskia_path_close(goskia_path* p);
 
 // Reads the whole surface into dst. dst must hold width*height*4 bytes;
@@ -66,13 +70,35 @@ void goskia_canvas_restore_to_count(goskia_canvas* c, int count);
 // matching restore.
 int  goskia_canvas_save_layer_alpha(goskia_canvas* c, float l, float t,
                                     float r, float b, uint8_t alpha);
+// As above, but the layer is composited through a paint: its image filter, its
+// blend mode and its alpha all apply to the layer as a whole rather than to
+// each thing drawn into it. That distinction is the whole of why `filter` and
+// `mix-blend-mode` need a layer at all — a blur applied per-drawing-call blurs
+// each box separately and never blurs one box's contents together.
+//
+// A null paint is the same as save_layer_alpha at full opacity.
+int  goskia_canvas_save_layer_paint(goskia_canvas* c, float l, float t,
+                                    float r, float b, goskia_paint* p);
 void goskia_canvas_translate(goskia_canvas* c, float dx, float dy);
+
+// Concatenate an affine matrix onto the canvas. m is six floats in SkMatrix's
+// affine row order — scaleX, skewX, transX, skewY, scaleY, transY — which is
+// the same convention the shader local matrices below document, so a caller
+// building one for either has a single layout to learn.
+//
+// This is what a CSS transform beyond translation needs: rotate, scale, skew
+// and matrix() all reduce to one of these, and doing them by moving the box
+// (which is how translation is handled) cannot express any of them.
+void goskia_canvas_concat(goskia_canvas* c, const float* m);
 // Clips intersect the current clip (SkClipOp::kIntersect), anti-aliased.
 void goskia_canvas_clip_rect(goskia_canvas* c, float l, float t, float r, float b);
 // radii: 8 floats, SkRRect corner order — UL.x, UL.y, UR.x, UR.y, LR.x, LR.y,
 // LL.x, LL.y. The same layout everywhere a radii pointer appears below.
 void goskia_canvas_clip_rrect(goskia_canvas* c, float l, float t, float r,
                               float b, const float* radii);
+// Clip to an arbitrary path — `clip-path: polygon(...)`, `circle(...)`,
+// `path(...)`. The path is snapshotted, so the builder may be reused after.
+void goskia_canvas_clip_path(goskia_canvas* c, goskia_path* path);
 void goskia_canvas_clear(goskia_canvas* c, uint32_t argb);
 
 // --- Rounded rectangles with per-corner radii ------------------------------
@@ -160,6 +186,43 @@ void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* img,
 // SkBlurStyle: 0 normal, 1 solid, 2 outer, 3 inner. sigma <= 0 clears the
 // filter, which is how a paint reused across primitives gets back to unblurred.
 void goskia_paint_set_blur(goskia_paint* p, float sigma, int style);
+
+// --- Blend modes ------------------------------------------------------------
+// The integer is SkBlendMode's own enum value; goskia.go names the ones CSS
+// exposes so no caller has to hard-code a number.
+void goskia_paint_set_blend_mode(goskia_paint* p, int mode);
+
+// --- Image filters ----------------------------------------------------------
+// A filter is a chain: each constructor takes the filter it reads from, or null
+// to read the layer itself. That is the order `filter: blur(4px) grayscale(1)`
+// composes in — the leftmost function is applied first, so it is the innermost
+// input.
+//
+// A colour matrix covers eight of the ten CSS filter functions: brightness,
+// contrast, grayscale, saturate, sepia, invert, opacity and hue-rotate are all
+// defined by Filter Effects §8 as specific 4x5 matrices. Only blur and
+// drop-shadow need their own primitive.
+typedef struct goskia_image_filter goskia_image_filter;
+goskia_image_filter* goskia_image_filter_blur(float sigmaX, float sigmaY,
+                                              goskia_image_filter* input);
+// m is 20 floats, row-major: four rows of [r g b a offset], the offset in the
+// 0..1 range rather than 0..255.
+goskia_image_filter* goskia_image_filter_color_matrix(const float* m,
+                                                      goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_drop_shadow(float dx, float dy,
+                                                     float sigmaX, float sigmaY,
+                                                     uint32_t argb,
+                                                     goskia_image_filter* input);
+// The shadow alone, without the source drawn over it. `text-shadow` takes a
+// *list*, all of them behind the glyphs, so each one is drawn with this and the
+// glyphs go on top once — drawing each with the full drop-shadow above would
+// stack a copy of the text under every shadow.
+goskia_image_filter* goskia_image_filter_drop_shadow_only(float dx, float dy,
+                                                          float sigmaX, float sigmaY,
+                                                          uint32_t argb,
+                                                          goskia_image_filter* input);
+void goskia_image_filter_delete(goskia_image_filter* f);
+void goskia_paint_set_image_filter(goskia_paint* p, goskia_image_filter* f);
 
 // --- Shaders ----------------------------------------------------------------
 // A shader computes a colour per pixel; set on a paint it replaces the paint's

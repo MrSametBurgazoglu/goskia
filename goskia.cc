@@ -27,6 +27,10 @@
 #include "include/ports/SkFontScanner_FreeType.h"
 #include <cstring>
 #include "include/effects/SkGradient.h"
+#include "include/effects/SkImageFilters.h"
+#include "include/core/SkColorFilter.h"
+#include "include/core/SkImageFilter.h"
+#include "include/core/SkBlendMode.h"
 
 #include <vector>
 
@@ -34,6 +38,7 @@ struct goskia_surface { SkSurface* surface; };
 struct goskia_canvas  { SkCanvas*  canvas;  };  // non-owning; tied to surface lifetime
 struct goskia_paint   { SkPaint    paint;   };  // value type; heap-alloc for a stable handle
 struct goskia_path    { SkPathBuilder builder; };  // m150: builders produce immutable SkPaths
+struct goskia_image_filter { sk_sp<SkImageFilter> filter; };
 
 extern "C" goskia_surface* goskia_surface_new_raster(int width, int height) {
   auto info = SkImageInfo::MakeN32Premul(width, height);
@@ -126,6 +131,12 @@ extern "C" void goskia_path_quad_to(goskia_path* p, float x1, float y1,
   p->builder.quadTo(x1, y1, x2, y2);
 }
 
+extern "C" void goskia_path_cubic_to(goskia_path* p, float x1, float y1,
+                                     float x2, float y2, float x3, float y3) {
+  if (!p) return;
+  p->builder.cubicTo(x1, y1, x2, y2, x3, y3);
+}
+
 extern "C" void goskia_path_close(goskia_path* p) {
   if (!p) return;
   p->builder.close();
@@ -198,9 +209,26 @@ extern "C" int goskia_canvas_save_layer_alpha(goskia_canvas* c, float l, float t
   return c->canvas->saveLayerAlpha(&bounds, alpha);
 }
 
+extern "C" int goskia_canvas_save_layer_paint(goskia_canvas* c, float l, float t,
+                                             float r, float b, goskia_paint* p) {
+  if (!c || !c->canvas) return 0;
+  SkRect bounds = SkRect::MakeLTRB(l, t, r, b);
+  return c->canvas->saveLayer(&bounds, p ? &p->paint : nullptr);
+}
+
 extern "C" void goskia_canvas_translate(goskia_canvas* c, float dx, float dy) {
   if (!c || !c->canvas) return;
   c->canvas->translate(dx, dy);
+}
+
+extern "C" void goskia_canvas_concat(goskia_canvas* c, const float* m) {
+  if (!c || !c->canvas || !m) return;
+  // SkMatrix::MakeAll takes the nine members of a 3x3; an affine transform
+  // fixes the last row at [0 0 1], so the caller passes six and this fills in
+  // the perspective row. CSS 2D transforms are always affine.
+  c->canvas->concat(SkMatrix::MakeAll(m[0], m[1], m[2],
+                                      m[3], m[4], m[5],
+                                      0.0f, 0.0f, 1.0f));
 }
 
 extern "C" void goskia_canvas_clip_rect(goskia_canvas* c, float l, float t,
@@ -225,6 +253,14 @@ extern "C" void goskia_canvas_clip_rrect(goskia_canvas* c, float l, float t,
                                          float r, float b, const float* radii) {
   if (!c || !c->canvas || !radii) return;
   c->canvas->clipRRect(rrect_from(l, t, r, b, radii), SkClipOp::kIntersect, true);
+}
+
+extern "C" void goskia_canvas_clip_path(goskia_canvas* c, goskia_path* path) {
+  if (!c || !c->canvas || !path) return;
+  // snapshot(), not detach(): the builder keeps its contents so the same path
+  // can be clipped with and then drawn, which is how a clip-path that also
+  // paints a border is built.
+  c->canvas->clipPath(path->builder.snapshot(), SkClipOp::kIntersect, true);
 }
 
 extern "C" void goskia_canvas_clear(goskia_canvas* c, uint32_t argb) {
@@ -558,4 +594,60 @@ extern "C" void goskia_shader_delete(goskia_shader* s) {
 extern "C" void goskia_paint_set_shader(goskia_paint* p, goskia_shader* s) {
   if (!p) return;
   p->paint.setShader(s ? s->shader : nullptr);
+}
+
+// --- Blend modes and image filters -----------------------------------------
+
+extern "C" void goskia_paint_set_blend_mode(goskia_paint* p, int mode) {
+  if (!p) return;
+  if (mode < 0 || mode > (int)SkBlendMode::kLastMode) return;
+  p->paint.setBlendMode((SkBlendMode)mode);
+}
+
+extern "C" goskia_image_filter* goskia_image_filter_blur(float sigmaX, float sigmaY,
+                                                         goskia_image_filter* input) {
+  auto filter = SkImageFilters::Blur(sigmaX, sigmaY,
+                                     input ? input->filter : nullptr);
+  if (!filter) return nullptr;
+  return new goskia_image_filter{std::move(filter)};
+}
+
+extern "C" goskia_image_filter* goskia_image_filter_color_matrix(const float* m,
+                                                                 goskia_image_filter* input) {
+  if (!m) return nullptr;
+  auto colorFilter = SkColorFilters::Matrix(m);
+  if (!colorFilter) return nullptr;
+  auto filter = SkImageFilters::ColorFilter(std::move(colorFilter),
+                                            input ? input->filter : nullptr);
+  if (!filter) return nullptr;
+  return new goskia_image_filter{std::move(filter)};
+}
+
+extern "C" goskia_image_filter* goskia_image_filter_drop_shadow(float dx, float dy,
+                                                                float sigmaX, float sigmaY,
+                                                                uint32_t argb,
+                                                                goskia_image_filter* input) {
+  auto filter = SkImageFilters::DropShadow(dx, dy, sigmaX, sigmaY, (SkColor)argb,
+                                           input ? input->filter : nullptr);
+  if (!filter) return nullptr;
+  return new goskia_image_filter{std::move(filter)};
+}
+
+extern "C" goskia_image_filter* goskia_image_filter_drop_shadow_only(float dx, float dy,
+                                                                     float sigmaX, float sigmaY,
+                                                                     uint32_t argb,
+                                                                     goskia_image_filter* input) {
+  auto filter = SkImageFilters::DropShadowOnly(dx, dy, sigmaX, sigmaY, (SkColor)argb,
+                                               input ? input->filter : nullptr);
+  if (!filter) return nullptr;
+  return new goskia_image_filter{std::move(filter)};
+}
+
+extern "C" void goskia_image_filter_delete(goskia_image_filter* f) {
+  delete f;
+}
+
+extern "C" void goskia_paint_set_image_filter(goskia_paint* p, goskia_image_filter* f) {
+  if (!p) return;
+  p->paint.setImageFilter(f ? f->filter : nullptr);
 }

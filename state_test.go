@@ -341,3 +341,45 @@ func TestClear(t *testing.T) {
 		t.Error("Clear did not fill the surface")
 	}
 }
+
+// Concat rotates what is drawn after it.
+//
+// The check is a corner: a 90-degree rotation about the origin takes a
+// rectangle drawn to the right of it and puts it below. Reading the pixel
+// where the rectangle *would* have been and the pixel where it should now be
+// is the whole assertion, and it fails both ways if the matrix layout is
+// transposed — which is the mistake this API invites, since CSS lists a matrix
+// column-major and Skia takes it row-major.
+func TestConcatRotates(t *testing.T) {
+	surface := NewRasterSurface(40, 40)
+	defer surface.Delete()
+	canvas := surface.Canvas()
+	canvas.Clear(0xFFFFFFFF)
+
+	paint := NewPaint()
+	defer paint.Delete()
+	paint.SetColor(0xFF000000)
+
+	canvas.Save()
+	// Rotate 90 degrees and slide back into frame:
+	//   x' = -y + 20, y' = x
+	// A bare rotation about the origin sends the rectangle to negative x,
+	// which is off-canvas and would make this test pass for the wrong reason.
+	canvas.Concat([6]float32{0, -1, 20, 1, 0, 0})
+	// Drawn at x in [10,20), y in [0,10) — which lands at x in (10,20],
+	// y in [10,20) once transformed.
+	canvas.DrawRect(10, 0, 20, 10, paint)
+	canvas.Restore()
+
+	pixels := surface.ReadPixels()
+	at := func(x, y int) uint32 {
+		i := (y*40 + x) * 4
+		return uint32(pixels[i])<<16 | uint32(pixels[i+1])<<8 | uint32(pixels[i+2])
+	}
+	if got := at(15, 15); got != 0x000000 {
+		t.Errorf("the rotated rectangle is not where it should be: pixel (15,15) is %06x, want black", got)
+	}
+	if got := at(15, 5); got != 0xFFFFFF {
+		t.Errorf("something painted where the *unrotated* rectangle was: pixel (15,5) is %06x, want white", got)
+	}
+}

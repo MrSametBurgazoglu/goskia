@@ -47,12 +47,50 @@ func (c *Canvas) SaveLayerAlpha(l, t, r, b float32, alpha uint8) int {
 		C.float(r), C.float(b), C.uint8_t(alpha)))
 }
 
+// SaveLayerPaint begins an offscreen layer over bounds, composited by the
+// matching Restore through the paint: its image filter, blend mode and alpha
+// apply to everything in the layer at once rather than to each draw.
+//
+// That distinction is the whole reason `filter` and `mix-blend-mode` need a
+// layer. A blur set on the paint of each drawing call blurs every box on its
+// own and never blurs one box's contents together with its background.
+//
+// A nil paint is SaveLayerAlpha at full opacity.
+func (c *Canvas) SaveLayerPaint(l, t, r, b float32, p *Paint) int {
+	if c == nil || c.ptr == nil {
+		return 0
+	}
+	var paint *C.goskia_paint
+	if p != nil {
+		paint = p.ptr
+	}
+	return int(C.goskia_canvas_save_layer_paint(c.ptr, C.float(l), C.float(t),
+		C.float(r), C.float(b), paint))
+}
+
 // Translate moves the origin. Subsequent draws and clips are offset by (dx, dy).
 func (c *Canvas) Translate(dx, dy float32) {
 	if c == nil || c.ptr == nil {
 		return
 	}
 	C.goskia_canvas_translate(c.ptr, C.float(dx), C.float(dy))
+}
+
+// Concat multiplies an affine matrix onto the canvas.
+//
+// The layout is SkMatrix's affine row order: scaleX, skewX, transX, skewY,
+// scaleY, transY. A CSS `matrix(a b c d e f)` maps to it as
+// {a, c, e, b, d, f} — CSS lists a matrix column-major and Skia takes it
+// row-major, which is the one transposition worth stating out loud.
+func (c *Canvas) Concat(m [6]float32) {
+	if c == nil || c.ptr == nil {
+		return
+	}
+	values := [6]C.float{
+		C.float(m[0]), C.float(m[1]), C.float(m[2]),
+		C.float(m[3]), C.float(m[4]), C.float(m[5]),
+	}
+	C.goskia_canvas_concat(c.ptr, &values[0])
 }
 
 // ClipRect intersects the clip with a rectangle, anti-aliased.
@@ -83,6 +121,15 @@ func (c *Canvas) ClipRRect(l, t, r, b float32, radii CornerRadii) {
 	}
 	C.goskia_canvas_clip_rrect(c.ptr, C.float(l), C.float(t), C.float(r), C.float(b),
 		(*C.float)(&radii[0]))
+}
+
+// ClipPath intersects the clip with an arbitrary path, anti-aliased. The path
+// is snapshotted, so it can be drawn afterwards as well as clipped with.
+func (c *Canvas) ClipPath(p *Path) {
+	if c == nil || c.ptr == nil || p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_canvas_clip_path(c.ptr, p.ptr)
 }
 
 // Clear replaces every pixel inside the clip with the colour, ignoring blending.
