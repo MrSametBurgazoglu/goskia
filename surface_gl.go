@@ -89,9 +89,13 @@ func (c *GLContext) NewGLSurface(width, height int) (*Surface, error) {
 	return &Surface{ptr: s, width: width, height: height, gl: c}, nil
 }
 
-// flushGPU submits queued drawing. Called before a readback, which is the only
-// thing that observes a GPU surface's pixels and does not flush by itself.
-func (s *Surface) flushGPU() {
+// Flush submits queued drawing.
+//
+// It is exported because the caller that needs it — an engine reading the
+// frame back — cannot know whether the surface it holds is GPU-backed, and
+// should not have to: on a raster surface this is nothing, and calling it
+// unconditionally before a readback is the whole contract.
+func (s *Surface) Flush() {
 	if s == nil || s.gl == nil || s.gl.ptr == nil {
 		return
 	}

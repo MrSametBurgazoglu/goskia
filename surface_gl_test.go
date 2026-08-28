@@ -53,7 +53,7 @@ func TestGLSurfaceDrawsWhatTheRasterOneDoes(t *testing.T) {
 	}
 	// The GPU queue has to be submitted before its pixels can be read; a
 	// readback does not flush by itself, and this is the one place that shows.
-	gpu.flushGPU()
+	gpu.Flush()
 	if !gpu.ReadPixelsRGBAInto(got, width*4) {
 		t.Fatal("GPU readback failed")
 	}

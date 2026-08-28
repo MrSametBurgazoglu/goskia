@@ -19,6 +19,7 @@ type GLContext struct{}
 // here, and honestly: there is no GL code in this binary to fall back to.
 func GLAvailable() bool { return false }
 
-// flushGPU is nothing on a CPU build. A raster surface's pixels are already
-// where a readback looks.
-func (s *Surface) flushGPU() {}
+// Flush is nothing on a CPU build: a raster surface's pixels are already where
+// a readback looks. It exists so a caller can flush unconditionally without
+// knowing which kind of surface it holds.
+func (s *Surface) Flush() {}
