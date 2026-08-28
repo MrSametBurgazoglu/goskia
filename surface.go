@@ -20,6 +20,9 @@ type Surface struct {
 	width  int
 	height int
 	canvas *Canvas // lazily initialized; tied to surface lifetime
+	// gl is the context a GPU-backed surface lives in, nil for a raster one.
+	// Held so a readback can flush the queue first; see flushGPU.
+	gl *GLContext
 }
 
 // NewRasterSurface creates a CPU-backed N32-premul surface width x height.

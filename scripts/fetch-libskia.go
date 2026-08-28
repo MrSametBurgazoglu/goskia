@@ -37,8 +37,17 @@ const (
 	rustSkiaVersion = "0.99.0" // rust-skia/skia-binaries release tag
 	skiaMilestone   = "m150"   // Skia milestone the .a was built against
 	skiaCommit      = "90af6f5c5a3ed8788b805fe6ca3fcdf28c2c2bc9"
-	archiveKey      = "a25a0fdb7d90429aa2d1-x86_64-unknown-linux-gnu-jpegd-jpege-pdf"
-	archiveSHA256   = "5b776571b11194a9ed3a4c41824b7a4b35a83117aef99eb16a2ad3315db13b5d"
+	// The GL-enabled build of the *same* Skia commit. The archive that was
+	// pinned here before (`…-jpegd-jpege-pdf`) is the same library without a
+	// GPU backend: `nm -C` finds zero GrGLInterface, skgpu::ganesh or
+	// GrGLAssemble symbols in it, so it could not serve GPU work at all. This
+	// one has 1479 of them, GrDirectContexts::MakeGL among them.
+	//
+	// It costs 20 MB against 15 and links against libEGL, libGL and libX11 —
+	// but only for a build that asks for the `gl` tag. The CPU path neither
+	// references those symbols nor needs those libraries.
+	archiveKey      = "a25a0fdb7d90429aa2d1-x86_64-unknown-linux-gnu-egl-gl-jpegd-jpege-pdf-svg-textlayout-wayland-x11"
+	archiveSHA256   = "8bbae5ae75610f126bca4433c17de480856163ea6baba84cab120e697d6f8a93"
 	outDir          = "deps/linux_amd64"
 )
 

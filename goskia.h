@@ -5,6 +5,16 @@
 extern "C" {
 #endif
 typedef struct goskia_surface goskia_surface;
+
+// GPU, behind the `gl` build tag. The declarations are unconditional — a
+// header cannot be half-included — and the definitions live in goskia_gl.cc,
+// which carries the constraint. A CPU build references none of these.
+typedef struct goskia_gl_context goskia_gl_context;
+goskia_gl_context* goskia_gl_context_new(void);
+void goskia_gl_context_delete(goskia_gl_context* c);
+goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width, int height);
+void goskia_gl_flush(goskia_gl_context* c);
+const char* goskia_gl_last_error(void);
 typedef struct goskia_canvas  goskia_canvas;
 typedef struct goskia_paint   goskia_paint;
 typedef struct goskia_path    goskia_path;
