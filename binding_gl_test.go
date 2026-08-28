@@ -1,0 +1,176 @@
+//go:build gl
+
+package goskia
+
+import (
+	"sync"
+	"testing"
+)
+
+// The nesting these tests cover is the whole reason the registry exists: a
+// frame binds the context, and something inside that frame binds it again and
+// releases, and the frame must still be drawing afterwards.
+
+func testContext(t *testing.T) *GLContext {
+	t.Helper()
+	context, err := NewGLContext()
+	if err != nil {
+		t.Skipf("no GPU context on this machine: %v", err)
+	}
+	t.Cleanup(context.Close)
+	// The constructor leaves the context bound to the creating thread; the
+	// registry assumes it starts from nothing.
+	context.ReleaseCurrent()
+	return context
+}
+
+func TestNestedAcquireKeepsTheContextBound(t *testing.T) {
+	context := testContext(t)
+
+	if !context.Acquire() {
+		t.Fatal("the first Acquire failed")
+	}
+	if got := HeldDepth(); got != 1 {
+		t.Fatalf("depth after one Acquire = %d, want 1", got)
+	}
+
+	// The inner acquire — this is the canvas, inside a frame.
+	if !context.Acquire() {
+		t.Fatal("the nested Acquire failed")
+	}
+	if got := HeldDepth(); got != 2 {
+		t.Fatalf("depth after two Acquires = %d, want 2", got)
+	}
+
+	// **The line the whole file is about.** The inner release must not unbind:
+	// the frame around it is still drawing.
+	context.Release()
+	if got := HeldDepth(); got != 1 {
+		t.Fatalf("the inner Release dropped the depth to %d, want 1", got)
+	}
+	// And the context is still usable — a surface allocated here would have
+	// failed if the binding had gone.
+	surface, err := context.NewGLSurface(4, 4)
+	if err != nil {
+		t.Fatalf("the context stopped working after the inner Release: %v", err)
+	}
+	surface.Delete()
+
+	context.Release()
+	if got := HeldDepth(); got != 0 {
+		t.Fatalf("depth after the outer Release = %d, want 0", got)
+	}
+}
+
+// A drawing that survives a nested acquire/release is the behavioural version
+// of the test above: pixels, not a counter.
+func TestDrawingSurvivesANestedBinding(t *testing.T) {
+	context := testContext(t)
+	if !context.Acquire() {
+		t.Fatal("Acquire failed")
+	}
+	defer context.Release()
+
+	surface, err := context.NewGLSurface(8, 8)
+	if err != nil {
+		t.Fatalf("NewGLSurface: %v", err)
+	}
+	defer surface.Delete()
+
+	canvas := surface.Canvas()
+	canvas.Clear(0xff000000)
+
+	// Something nested binds and releases in the middle of the frame.
+	if !context.Acquire() {
+		t.Fatal("the nested Acquire failed")
+	}
+	context.Release()
+
+	paint := NewPaint()
+	defer paint.Delete()
+	paint.SetColor(0xff00ff00)
+	canvas.DrawRect(0, 0, 8, 8, paint)
+	surface.Flush()
+
+	pixels := make([]byte, 8*8*4)
+	if !surface.ReadPixelsRGBAInto(pixels, 8*4) {
+		t.Fatal("readback failed")
+	}
+	// Green, not the black clear: the drawing after the nested release landed.
+	if pixels[0] != 0x00 || pixels[1] != 0xff || pixels[2] != 0x00 {
+		t.Errorf("pixel is %v, want green — the nested Release unbound the frame",
+			pixels[:4])
+	}
+}
+
+// Release without Acquire, and Release from a thread that holds nothing, must
+// both do nothing rather than unbind somebody else's context.
+func TestUnmatchedReleaseIsIgnored(t *testing.T) {
+	context := testContext(t)
+
+	context.Release() // nothing held
+	if got := HeldDepth(); got != 0 {
+		t.Fatalf("depth = %d after a bare Release", got)
+	}
+
+	if !context.Acquire() {
+		t.Fatal("Acquire failed")
+	}
+	depth := HeldDepth()
+	done := make(chan int)
+	go func() {
+		// A different goroutine, and — because the holder is locked to its
+		// thread — a different OS thread. Its Release must not take the
+		// binding away from the holder.
+		context.Release()
+		done <- HeldDepth()
+	}()
+	if got := <-done; got != 0 {
+		t.Errorf("a non-owning thread reports depth %d, want 0", got)
+	}
+	if got := HeldDepth(); got != depth {
+		t.Errorf("a foreign Release changed the owner's depth to %d, want %d", got, depth)
+	}
+	context.Release()
+}
+
+// Several goroutines contending is the case the registry is keyed per thread
+// for. Each either gets the context to itself or is refused; none may draw
+// through a binding another holds, and the depth must return to zero.
+func TestConcurrentAcquireIsSerialised(t *testing.T) {
+	context := testContext(t)
+
+	var wg sync.WaitGroup
+	var granted, refused int
+	var mu sync.Mutex
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if !context.Acquire() {
+				mu.Lock()
+				refused++
+				mu.Unlock()
+				return
+			}
+			if got := HeldDepth(); got != 1 {
+				t.Errorf("a holder sees depth %d, want 1", got)
+			}
+			mu.Lock()
+			granted++
+			mu.Unlock()
+			context.Release()
+		}()
+	}
+	wg.Wait()
+
+	if granted+refused != 8 {
+		t.Errorf("%d granted + %d refused, want 8", granted, refused)
+	}
+	if granted == 0 {
+		t.Error("no goroutine ever got the context")
+	}
+	if got := HeldDepth(); got != 0 {
+		t.Errorf("depth after everything released = %d, want 0", got)
+	}
+}
