@@ -199,6 +199,35 @@ extern "C" int goskia_surface_read_pixels_rgba(goskia_surface* s, void* dst, int
   return ok ? 1 : 0;
 }
 
+// goskia_surface_write_rgba_premul uploads premultiplied RGBA into the surface.
+//
+// The other direction of read_pixels_rgba_premul, and it exists for the same
+// reason: a Go image.RGBA holds premultiplied bytes, so a caller handing one
+// over has to say so or every translucent pixel is uploaded too bright.
+//
+// It is what lets the CPU and GPU canvas paths be interchangeable *per
+// operation* rather than only per canvas: the image is the source of truth
+// between draws, so the GPU path uploads it, draws, and reads it back.
+extern "C" int goskia_surface_write_rgba_premul(goskia_surface* s, const void* src,
+                                                int srcRowBytes) {
+  if (!s || !s->surface || !src) return 0;
+  auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
+                                kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+  SkPixmap pixmap(info, src, (size_t)srcRowBytes);
+  s->surface->writePixels(pixmap, 0, 0);
+  return 1;
+}
+
+// goskia_paint_set_blend_mode_clear makes a paint erase rather than paint.
+//
+// canvas's clearRect() is not a fill with transparent black — under source-over
+// that would do nothing at all. It replaces the destination, which is a blend
+// mode.
+extern "C" void goskia_paint_set_blend_mode_clear(goskia_paint* p) {
+  if (!p) return;
+  p->paint.setBlendMode(SkBlendMode::kClear);
+}
+
 // --- Canvas state ------------------------------------------------------------
 
 extern "C" int goskia_canvas_save(goskia_canvas* c) {

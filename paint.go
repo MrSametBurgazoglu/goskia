@@ -114,3 +114,16 @@ func (p *Paint) Delete() {
 	C.goskia_paint_delete(p.ptr)
 	p.ptr = nil
 }
+
+// SetBlendModeClear makes this paint erase what it covers instead of painting
+// onto it.
+//
+// canvas's clearRect() needs it: filling with transparent black under
+// source-over does nothing at all, because a source with zero alpha leaves the
+// destination exactly as it was. Clearing is a blend mode, not a colour.
+func (p *Paint) SetBlendModeClear() {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_paint_set_blend_mode_clear(p.ptr)
+}

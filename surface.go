@@ -172,3 +172,19 @@ func (s *Surface) SavePNG(path string) error {
 	defer f.Close()
 	return png.Encode(f, img)
 }
+
+// WriteRGBAPremul uploads premultiplied RGBA into the surface — the other
+// direction of ReadPixelsRGBAPremulInto, and premultiplied for the same reason:
+// that is what a Go image.RGBA holds, and uploading it as straight alpha makes
+// every translucent pixel too bright.
+//
+// It is what lets a GPU-backed canvas stay interchangeable with the CPU one per
+// operation: the image is the source of truth between draws, so the GPU path
+// uploads it, draws one shape, and reads it back.
+func (s *Surface) WriteRGBAPremul(src []byte, srcRowBytes int) bool {
+	if s == nil || s.ptr == nil || len(src) == 0 {
+		return false
+	}
+	return C.goskia_surface_write_rgba_premul(s.ptr,
+		unsafe.Pointer(&src[0]), C.int(srcRowBytes)) != 0
+}

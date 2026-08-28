@@ -72,6 +72,8 @@ int goskia_surface_read_pixels_rect(goskia_surface* s, void* dst, int dstRowByte
 // inside Skia. Same buffer requirements.
 int goskia_surface_read_pixels_rgba(goskia_surface* s, void* dst, int dstRowBytes);
 int goskia_surface_read_pixels_rgba_premul(goskia_surface* s, void* dst, int dstRowBytes);
+int goskia_surface_write_rgba_premul(goskia_surface* s, const void* src, int srcRowBytes);
+void goskia_paint_set_blend_mode_clear(goskia_paint* p);
 
 // --- Canvas state ---------------------------------------------------------
 // save/restore mirror SkCanvas exactly: save returns the depth *before* the
