@@ -83,6 +83,22 @@ func (s *Surface) ReadPixelsInto(dst []byte, rowBytes int) bool {
 	return C.goskia_surface_read_pixels(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes)) != 0
 }
 
+// ReadPixelsRGBAPremulInto copies the surface into dst as premultiplied RGBA —
+// the layout Go's image.RGBA uses, in both senses: RGBA byte order and
+// premultiplied alpha.
+//
+// It is the read a caller filling an image.RGBA wants. ReadPixelsRGBAInto gives
+// *straight* colours, and reading those into an image.RGBA is a silent error:
+// every translucent pixel comes out the wrong colour, and only where alpha is
+// neither 0 nor 255 — which is why it survives a test suite of opaque fills.
+func (s *Surface) ReadPixelsRGBAPremulInto(dst []byte, rowBytes int) bool {
+	if s == nil || s.ptr == nil || len(dst) < s.width*s.height*4 || rowBytes < s.width*4 {
+		return false
+	}
+	return C.goskia_surface_read_pixels_rgba_premul(s.ptr, unsafe.Pointer(&dst[0]),
+		C.int(rowBytes)) != 0
+}
+
 // ReadPixelsRectInto copies one rectangle of the surface into dst (N32 premul),
 // starting at dst's first byte and laid out at rowBytes per row. Reports
 // success; false for a rectangle that is empty or reaches outside the surface.

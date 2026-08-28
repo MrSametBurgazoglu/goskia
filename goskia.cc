@@ -177,6 +177,20 @@ extern "C" int goskia_surface_read_pixels_rect(goskia_surface* s, void* dst, int
 // wants that format was otherwise reading N32 premul and converting it in a
 // second pass over its own copy — two passes over the window and an extra
 // buffer, per frame.
+// Read back as premultiplied RGBA, which is the layout Go's image.RGBA uses:
+// RGBA byte order *and* premultiplied alpha. The unpremultiplied read below it
+// is for a caller that wants straight colours; a caller filling an image.RGBA
+// wants this one, and reading the other into one is a silent halving of every
+// translucent pixel's colour.
+extern "C" int goskia_surface_read_pixels_rgba_premul(goskia_surface* s, void* dst,
+                                                      int dstRowBytes) {
+  if (!s || !s->surface || !dst) return 0;
+  auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
+                                kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+  bool ok = s->surface->readPixels(info, dst, (size_t)dstRowBytes, 0, 0);
+  return ok ? 1 : 0;
+}
+
 extern "C" int goskia_surface_read_pixels_rgba(goskia_surface* s, void* dst, int dstRowBytes) {
   if (!s || !s->surface || !dst) return 0;
   auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
