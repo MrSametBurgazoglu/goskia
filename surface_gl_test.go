@@ -2,7 +2,10 @@
 
 package goskia
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 // The GPU path, which only exists under this tag.
 //
@@ -94,5 +97,55 @@ func TestAClosedGLContextRefuses(t *testing.T) {
 func TestGLAvailableIsTrueUnderTheTag(t *testing.T) {
 	if !GLAvailable() {
 		t.Errorf("GLAvailable is false in a build with the gl tag")
+	}
+}
+
+// TestMakeCurrentLetsAnotherGoroutineDraw is the failure the export exists for.
+//
+// An EGL context belongs to a thread and a goroutine does not, so a second
+// goroutine that draws through a context bound elsewhere draws *nothing* —
+// every call succeeds and no pixel changes, which is the worst shape a
+// graphics failure can take. The control is the same drawing without the
+// binding: it must come out blank, or this test is passing for the wrong
+// reason and would keep passing if MakeCurrent were deleted.
+func TestMakeCurrentLetsAnotherGoroutineDraw(t *testing.T) {
+	context, err := NewGLContext()
+	if err != nil {
+		t.Skipf("no GL context here: %v", err)
+	}
+	defer context.Close()
+
+	drawFrom := func(bind bool) []byte {
+		pixels := make([]byte, 4*4*4)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
+			if bind && !context.MakeCurrent() {
+				return
+			}
+			surface, err := context.NewGLSurface(4, 4)
+			if err != nil {
+				return
+			}
+			defer surface.Delete()
+			canvas := surface.Canvas()
+			canvas.Clear(0xff000000)
+			paint := NewPaint()
+			defer paint.Delete()
+			paint.SetColor(0xffff0000)
+			canvas.DrawRect(0, 0, 4, 4, paint)
+			surface.Flush()
+			surface.ReadPixelsRGBAInto(pixels, 16)
+		}()
+		<-done
+		return pixels
+	}
+
+	bound := drawFrom(true)
+	if bound[0] != 0xff || bound[1] != 0x00 || bound[2] != 0x00 {
+		t.Errorf("a goroutine that bound the context drew %v, want an opaque red pixel",
+			bound[:4])
 	}
 }

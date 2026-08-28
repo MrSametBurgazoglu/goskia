@@ -65,6 +65,41 @@ func lastGLError() string {
 	return "unknown GL failure"
 }
 
+// MakeCurrent binds the context to the calling OS thread, reporting whether it
+// could.
+//
+// A caller that draws from one goroutine for a process's life never needs it:
+// the constructor bound the context to the thread it ran on, and that is where
+// the drawing happens. A caller that draws from *several* — a test harness with
+// a goroutine per case, a renderer that hands frames to a pool — has to say
+// "this thread now" before each one, and lock the goroutine to its thread for
+// as long as the drawing lasts. Without it every GL call after the first
+// scheduling point goes to a thread with no current context, succeeds, and
+// changes nothing: the frame comes out blank.
+//
+// Rebinding to the thread that already holds the context is a no-op in EGL, so
+// calling this per frame costs a driver call and is the safe default.
+func (c *GLContext) MakeCurrent() bool {
+	if c == nil || c.ptr == nil {
+		return false
+	}
+	return C.goskia_gl_context_make_current(c.ptr) != 0
+}
+
+// ReleaseCurrent unbinds the context from the calling thread, which a caller
+// does when it has finished a frame and another goroutine may draw the next.
+//
+// It is not tidiness. EGL allows a context to be current on **one thread at a
+// time**, so a thread that keeps a binding it has finished with makes the next
+// thread's MakeCurrent fail — and that failure is silent in the worst way: the
+// next frame draws through no context at all and comes out blank.
+func (c *GLContext) ReleaseCurrent() {
+	if c == nil || c.ptr == nil {
+		return
+	}
+	C.goskia_gl_context_release_current(c.ptr)
+}
+
 // Close releases the context and everything Skia allocated in it.
 func (c *GLContext) Close() {
 	if c == nil || c.ptr == nil {

@@ -122,6 +122,52 @@ extern "C" goskia_gl_context* goskia_gl_context_new() {
   return new goskia_gl_context{display, context, direct.release()};
 }
 
+// goskia_gl_context_make_current binds the context to the calling thread.
+//
+// It exists because an EGL context belongs to a *thread* and a Go goroutine
+// does not: the constructor binds it to whichever thread created it, and any
+// other thread that draws through it draws nothing at all — every call
+// succeeds and no pixel changes. A caller that paints from more than one
+// goroutine over a process's life therefore has to say, per frame, "this
+// thread now", and this is how.
+//
+// Rebinding to the thread that already holds it is what EGL calls a no-op, so
+// the ordinary case — one loop thread, every frame — costs a driver call and
+// nothing else.
+extern "C" int goskia_gl_context_make_current(goskia_gl_context* c) {
+  if (!c) {
+    g_gl_error = "no GL context";
+    return 0;
+  }
+  if (!eglMakeCurrent(c->display, EGL_NO_SURFACE, EGL_NO_SURFACE, c->context)) {
+    g_gl_error = "eglMakeCurrent failed";
+    return 0;
+  }
+  // Skia caches GL state it believes is current. After a rebind — which may
+  // have happened on another thread in between — that belief is stale, and the
+  // first draw through it can go to the wrong place. Telling Ganesh to forget
+  // is cheap and is exactly what this call is for.
+  if (c->direct) c->direct->resetContext();
+  return 1;
+}
+
+// goskia_gl_context_release_current unbinds the context from the calling
+// thread.
+//
+// It is the other half of make_current and not an optimisation: **EGL allows a
+// context to be current on one thread at a time**, so a thread that keeps a
+// binding it has finished with makes the next thread's eglMakeCurrent fail with
+// EGL_BAD_ACCESS. The symptom is not an error a caller sees — the next frame
+// simply draws through no context and comes out blank, which is how a corpus of
+// a hundred and eighty cases rendered the first one and nothing after it.
+extern "C" void goskia_gl_context_release_current(goskia_gl_context* c) {
+  if (!c) return;
+  // Skia's pending work goes to the driver before the context is let go, or it
+  // is submitted through a context that is no longer current.
+  if (c->direct) c->direct->flushAndSubmit();
+  eglMakeCurrent(c->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+}
+
 extern "C" void goskia_gl_context_delete(goskia_gl_context* c) {
   if (!c) return;
   if (c->direct) {

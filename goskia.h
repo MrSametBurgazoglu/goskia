@@ -11,6 +11,8 @@ typedef struct goskia_surface goskia_surface;
 // which carries the constraint. A CPU build references none of these.
 typedef struct goskia_gl_context goskia_gl_context;
 goskia_gl_context* goskia_gl_context_new(void);
+int goskia_gl_context_make_current(goskia_gl_context* c);
+void goskia_gl_context_release_current(goskia_gl_context* c);
 void goskia_gl_context_delete(goskia_gl_context* c);
 goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width, int height);
 void goskia_gl_flush(goskia_gl_context* c);
