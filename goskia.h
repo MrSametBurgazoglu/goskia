@@ -105,6 +105,7 @@ void goskia_canvas_translate(goskia_canvas* c, float dx, float dy);
 // and matrix() all reduce to one of these, and doing them by moving the box
 // (which is how translation is handled) cannot express any of them.
 void goskia_canvas_concat(goskia_canvas* c, const float* m);
+void goskia_canvas_concat9(goskia_canvas* c, const float* m);
 // Clips intersect the current clip (SkClipOp::kIntersect), anti-aliased.
 void goskia_canvas_clip_rect(goskia_canvas* c, float l, float t, float r, float b);
 // radii: 8 floats, SkRRect corner order — UL.x, UL.y, UR.x, UR.y, LR.x, LR.y,

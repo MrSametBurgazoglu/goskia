@@ -274,6 +274,15 @@ extern "C" void goskia_canvas_concat(goskia_canvas* c, const float* m) {
                                       0.0f, 0.0f, 1.0f));
 }
 
+extern "C" void goskia_canvas_concat9(goskia_canvas* c, const float* m) {
+  if (!c || !c->canvas || !m) return;
+  // The full nine members of a 3x3, perspective row included — what a CSS 3D
+  // transform flattens to. Row-major, as SkMatrix::MakeAll takes them.
+  c->canvas->concat(SkMatrix::MakeAll(m[0], m[1], m[2],
+                                      m[3], m[4], m[5],
+                                      m[6], m[7], m[8]));
+}
+
 extern "C" void goskia_canvas_clip_rect(goskia_canvas* c, float l, float t,
                                         float r, float b) {
   if (!c || !c->canvas) return;

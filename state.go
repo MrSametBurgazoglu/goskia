@@ -93,6 +93,22 @@ func (c *Canvas) Concat(m [6]float32) {
 	C.goskia_canvas_concat(c.ptr, &values[0])
 }
 
+// Concat9 multiplies a full 3x3 matrix onto the canvas, perspective row
+// included — the flattened form of a CSS 3D transform. Row-major, SkMatrix
+// order: the first row is (scaleX, skewX, transX), the last the perspective
+// row (persp0, persp1, persp2).
+func (c *Canvas) Concat9(m [9]float32) {
+	if c == nil || c.ptr == nil {
+		return
+	}
+	values := [9]C.float{
+		C.float(m[0]), C.float(m[1]), C.float(m[2]),
+		C.float(m[3]), C.float(m[4]), C.float(m[5]),
+		C.float(m[6]), C.float(m[7]), C.float(m[8]),
+	}
+	C.goskia_canvas_concat9(c.ptr, &values[0])
+}
+
 // ClipRect intersects the clip with a rectangle, anti-aliased.
 func (c *Canvas) ClipRect(l, t, r, b float32) {
 	if c == nil || c.ptr == nil {
