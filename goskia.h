@@ -67,6 +67,11 @@ void goskia_canvas_draw_path(goskia_canvas* c, goskia_path* path, goskia_paint* 
 goskia_paint* goskia_paint_new(void);
 void goskia_paint_delete(goskia_paint* p);
 void goskia_paint_set_color(goskia_paint* p, uint32_t argb);
+// A colour as four floats declared in color_space (a goskia_color_space
+// value; untagged means sRGB, the same declaration set_color makes). A
+// tagged destination converts it; that is how a Display-P3 red stays
+// P3 red on a P3 surface instead of being clamped to sRGB's.
+void goskia_paint_set_color4f_in(goskia_paint* p, float r, float g, float b, float a, int color_space);
 void goskia_paint_set_anti_alias(goskia_paint* p, int on);
 // style: 0 = fill (SkPaint::kFill_Style), 1 = stroke (SkPaint::kStroke_Style).
 void goskia_paint_set_style(goskia_paint* p, int style);

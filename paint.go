@@ -25,6 +25,17 @@ func (p *Paint) SetColor(argb uint32) {
 	C.goskia_paint_set_color(p.ptr, C.uint32_t(argb))
 }
 
+// SetColor4fIn sets the paint colour from four floats declared in space.
+// Untagged declares sRGB, exactly as SetColor does; DisplayP3 declares the
+// components as Display P3, which a tagged destination converts rather
+// than clamps. Components are nominally 0..1.
+func (p *Paint) SetColor4fIn(r, g, b, a float32, space ColorSpace) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_paint_set_color4f_in(p.ptr, C.float(r), C.float(g), C.float(b), C.float(a), C.int(space))
+}
+
 // SetAntiAlias toggles edge anti-aliasing.
 func (p *Paint) SetAntiAlias(on bool) {
 	if p == nil || p.ptr == nil {

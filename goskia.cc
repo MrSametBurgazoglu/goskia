@@ -155,6 +155,13 @@ extern "C" void goskia_paint_set_color(goskia_paint* p, uint32_t argb) {
   p->paint.setColor4f(SkColor4f::FromColor(SkColor(argb)), srgb.get());
 }
 
+extern "C" void goskia_paint_set_color4f_in(goskia_paint* p, float r, float g, float b, float a, int color_space) {
+  if (!p) return;
+  sk_sp<SkColorSpace> space = color_space_for(color_space);
+  if (!space) space = SkColorSpace::MakeSRGB();
+  p->paint.setColor4f(SkColor4f{r, g, b, a}, space.get());
+}
+
 extern "C" void goskia_paint_set_anti_alias(goskia_paint* p, int on) {
   if (!p) return;
   p->paint.setAntiAlias(on != 0);
