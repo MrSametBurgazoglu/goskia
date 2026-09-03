@@ -1,5 +1,6 @@
 #include "include/core/SkSurface.h"
 #include "include/core/SkColorSpace.h"
+#include "modules/skcms/skcms.h"
 #include <cmath>
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
@@ -95,6 +96,16 @@ extern "C" int goskia_surface_read_pixels_rgba_premul_in(goskia_surface* s, void
   auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
                                 kRGBA_8888_SkColorType, kPremul_SkAlphaType, color_space_for(color_space));
   return s->surface->readPixels(info, dst, (size_t)dstRowBytes, 0, 0) ? 1 : 0;
+}
+
+extern "C" int goskia_icc_to_srgb(const void* icc, int iccLen, const void* src, void* dst, int npixels) {
+  if (!icc || iccLen <= 0 || !src || !dst || npixels <= 0) return -1;
+  skcms_ICCProfile profile;
+  if (!skcms_Parse(icc, (size_t)iccLen, &profile)) return -1;
+  if (skcms_ApproximatelyEqualProfiles(&profile, skcms_sRGB_profile())) return 0;
+  return skcms_Transform(src, skcms_PixelFormat_RGBA_8888, skcms_AlphaFormat_Unpremul, &profile,
+                         dst, skcms_PixelFormat_RGBA_8888, skcms_AlphaFormat_Unpremul, skcms_sRGB_profile(),
+                         (size_t)npixels) ? 1 : -1;
 }
 
 extern "C" void goskia_surface_delete(goskia_surface* s) {

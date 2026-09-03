@@ -48,6 +48,10 @@ int goskia_surface_color_space(goskia_surface* s);
 // Read back RGBA premultiplied bytes converted INTO color_space (0 = the
 // surface's own bytes, unconverted).
 int goskia_surface_read_pixels_rgba_premul_in(goskia_surface* s, void* dst, int dstRowBytes, int color_space);
+// Convert npixels straight-alpha RGBA_8888 pixels from the ICC profile's
+// colour space into sRGB (src -> dst, same length). Returns 1 converted, 0 the
+// profile is sRGB already (dst untouched), -1 unparseable.
+int goskia_icc_to_srgb(const void* icc, int iccLen, const void* src, void* dst, int npixels);
 void goskia_surface_delete(goskia_surface* s);
 
 // Canvas is non-owning: the underlying SkCanvas lives as long as the surface.
