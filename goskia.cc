@@ -1,4 +1,6 @@
 #include "include/core/SkSurface.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -394,6 +396,49 @@ extern "C" goskia_image* goskia_image_new_a8(const void* alpha, int width,
 
 extern "C" void goskia_image_delete(goskia_image* img) {
   delete img;
+}
+
+// ---- display lists ----------------------------------------------------------
+
+struct goskia_recorder {
+  SkPictureRecorder recorder;
+  goskia_canvas canvas;  // non-owning view of the recording canvas
+};
+struct goskia_picture { sk_sp<SkPicture> picture; };
+
+extern "C" goskia_recorder* goskia_recorder_new(float width, float height) {
+  if (width <= 0 || height <= 0) return nullptr;
+  auto* r = new goskia_recorder();
+  r->canvas.canvas = r->recorder.beginRecording(SkRect::MakeWH(width, height));
+  if (!r->canvas.canvas) { delete r; return nullptr; }
+  return r;
+}
+
+extern "C" goskia_canvas* goskia_recorder_canvas(goskia_recorder* r) {
+  return r ? &r->canvas : nullptr;
+}
+
+extern "C" goskia_picture* goskia_recorder_finish(goskia_recorder* r) {
+  if (!r) return nullptr;
+  sk_sp<SkPicture> picture = r->recorder.finishRecordingAsPicture();
+  delete r;
+  if (!picture) return nullptr;
+  auto* p = new goskia_picture();
+  p->picture = std::move(picture);
+  return p;
+}
+
+extern "C" void goskia_recorder_delete(goskia_recorder* r) { delete r; }
+extern "C" void goskia_picture_delete(goskia_picture* p) { delete p; }
+
+extern "C" size_t goskia_picture_bytes(goskia_picture* p) {
+  return (p && p->picture) ? p->picture->approximateBytesUsed() : 0;
+}
+
+extern "C" void goskia_canvas_draw_picture(goskia_canvas* c, goskia_picture* p, float dx, float dy) {
+  if (!c || !c->canvas || !p || !p->picture) return;
+  SkMatrix m = SkMatrix::Translate(dx, dy);
+  c->canvas->drawPicture(p->picture, &m, nullptr);
 }
 
 extern "C" int goskia_image_scale_pixels(const void* src, int sw, int sh, int srcRowBytes,

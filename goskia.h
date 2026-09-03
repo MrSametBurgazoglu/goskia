@@ -254,6 +254,21 @@ goskia_image_filter* goskia_image_filter_drop_shadow_only(float dx, float dy,
                                                           goskia_image_filter* input);
 void goskia_image_filter_delete(goskia_image_filter* f);
 void goskia_paint_set_image_filter(goskia_paint* p, goskia_image_filter* f);
+
+// Display lists: SkPictureRecorder records every canvas call into an
+// SkPicture, and a picture replays them into any canvas later, under that
+// canvas's matrix and clip. The recorder's canvas is valid until finish;
+// finish hands back the picture and frees the recorder. A picture keeps its
+// own references to the images it draws.
+typedef struct goskia_recorder goskia_recorder;
+typedef struct goskia_picture goskia_picture;
+goskia_recorder* goskia_recorder_new(float width, float height);
+goskia_canvas*   goskia_recorder_canvas(goskia_recorder* r);
+goskia_picture*  goskia_recorder_finish(goskia_recorder* r);
+void             goskia_recorder_delete(goskia_recorder* r);
+void             goskia_picture_delete(goskia_picture* p);
+size_t           goskia_picture_bytes(goskia_picture* p);
+void             goskia_canvas_draw_picture(goskia_canvas* c, goskia_picture* p, float dx, float dy);
 // SaveLayerRec with fBackdrop: the new layer starts as a copy of what is
 // already under bounds, run through `backdrop` — the pixels a
 // backdrop-filter reads — and the matching restore composites the layer back
