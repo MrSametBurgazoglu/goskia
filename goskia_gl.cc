@@ -278,3 +278,31 @@ extern "C" int goskia_surface_export_dmabuf(goskia_gl_context* c, goskia_surface
   out->height = s->surface->height();
   return 1;
 }
+
+// ---- GL texture as an image ----------------------------------------------------
+
+#include "include/gpu/ganesh/SkImageGanesh.h"
+
+struct goskia_image { sk_sp<SkImage> image; };
+
+extern "C" goskia_image* goskia_image_from_gl_texture(goskia_gl_context* c, unsigned int texture, int width, int height) {
+  g_gl_error = nullptr;
+  if (!c || !c->direct || texture == 0 || width <= 0 || height <= 0) {
+    g_gl_error = "no GL context or texture to borrow";
+    return nullptr;
+  }
+  GrGLTextureInfo info;
+  info.fTarget = 0x0DE1;  // GL_TEXTURE_2D
+  info.fID = texture;
+  info.fFormat = 0x8058;  // GL_RGBA8
+  GrBackendTexture backend = GrBackendTextures::MakeGL(width, height, skgpu::Mipmapped::kNo, info);
+  sk_sp<SkImage> image = SkImages::BorrowTextureFrom(c->direct, backend, kBottomLeft_GrSurfaceOrigin,
+                                                     kRGBA_8888_SkColorType, kPremul_SkAlphaType, nullptr);
+  if (!image) {
+    g_gl_error = "SkImages::BorrowTextureFrom refused the texture";
+    return nullptr;
+  }
+  auto* out = new goskia_image();
+  out->image = std::move(image);
+  return out;
+}

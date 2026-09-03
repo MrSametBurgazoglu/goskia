@@ -173,6 +173,11 @@ goskia_image* goskia_image_new_rgba_premul(const void* pix, int width,
 goskia_image* goskia_image_new_a8(const void* alpha, int width, int height,
                                   int rowBytes);
 void goskia_image_delete(goskia_image* img);
+// An image that samples a GL texture the caller owns (RGBA8, 2D, bottom-left
+// origin as GL renders it): what lets a WebGL drawing buffer be composited
+// without a readback. The texture must outlive the image; the image is the
+// caller's to delete like any other.
+goskia_image* goskia_image_from_gl_texture(goskia_gl_context* c, unsigned int texture, int width, int height);
 
 // goskia_image_scale_pixels resizes RGBA8888 pixels with Skia's own sampler —
 // bilinear with nearest-mip, the kernel Chromium paints CSS images with at

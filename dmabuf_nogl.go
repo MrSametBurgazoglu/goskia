@@ -16,6 +16,12 @@ type DMABuf struct {
 	Modifier uint64
 }
 
+// ImageFromTexture answers the absence: this build has no GL context.
+func (c *GLContext) ImageFromTexture(texture uint32, width, height int) *Image { return nil }
+
+// IsGPU is false on a build without GL.
+func (s *Surface) IsGPU() bool { return false }
+
 // ExportDMABuf answers the absence: this build has no GL surfaces.
 func (s *Surface) ExportDMABuf() (DMABuf, error) {
 	return DMABuf{}, errors.New("goskia: built without gl")
