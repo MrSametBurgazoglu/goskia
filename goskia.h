@@ -254,6 +254,15 @@ goskia_image_filter* goskia_image_filter_drop_shadow_only(float dx, float dy,
                                                           goskia_image_filter* input);
 void goskia_image_filter_delete(goskia_image_filter* f);
 void goskia_paint_set_image_filter(goskia_paint* p, goskia_image_filter* f);
+// SaveLayerRec with fBackdrop: the new layer starts as a copy of what is
+// already under bounds, run through `backdrop` — the pixels a
+// backdrop-filter reads — and the matching restore composites the layer back
+// through p (null = plain source-over). The clip in force at the call bounds
+// both the copy and the composite, so a rounded clip pushed first gives a
+// rounded frosted panel.
+int  goskia_canvas_save_layer_backdrop(goskia_canvas* c, float l, float t,
+                                       float r, float b, goskia_paint* p,
+                                       goskia_image_filter* backdrop);
 
 // --- Shaders ----------------------------------------------------------------
 // A shader computes a colour per pixel; set on a paint it replaces the paint's

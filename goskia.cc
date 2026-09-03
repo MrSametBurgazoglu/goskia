@@ -259,6 +259,16 @@ extern "C" int goskia_canvas_save_layer_paint(goskia_canvas* c, float l, float t
   return c->canvas->saveLayer(&bounds, p ? &p->paint : nullptr);
 }
 
+extern "C" int goskia_canvas_save_layer_backdrop(goskia_canvas* c, float l, float t,
+                                                float r, float b, goskia_paint* p,
+                                                goskia_image_filter* backdrop) {
+  if (!c || !c->canvas) return 0;
+  SkRect bounds = SkRect::MakeLTRB(l, t, r, b);
+  SkCanvas::SaveLayerRec rec(&bounds, p ? &p->paint : nullptr,
+                             backdrop ? backdrop->filter.get() : nullptr, 0);
+  return c->canvas->saveLayer(rec);
+}
+
 extern "C" void goskia_canvas_translate(goskia_canvas* c, float dx, float dy) {
   if (!c || !c->canvas) return;
   c->canvas->translate(dx, dy);

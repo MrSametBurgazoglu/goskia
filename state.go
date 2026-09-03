@@ -56,6 +56,28 @@ func (c *Canvas) SaveLayerAlpha(l, t, r, b float32, alpha uint8) int {
 // own and never blurs one box's contents together with its background.
 //
 // A nil paint is SaveLayerAlpha at full opacity.
+// SaveLayerBackdrop is SaveLayerPaint whose layer begins as what is already
+// painted under bounds, run through backdrop — Skia's SaveLayerRec.fBackdrop,
+// the primitive `backdrop-filter` is. Everything drawn into the layer
+// composites over that filtered copy, and the matching Restore puts the
+// layer back through p. The clip in force bounds both the copy and the
+// composite.
+func (c *Canvas) SaveLayerBackdrop(l, t, r, b float32, p *Paint, backdrop *ImageFilter) int {
+	if c == nil || c.ptr == nil {
+		return 0
+	}
+	var paint *C.goskia_paint
+	if p != nil {
+		paint = p.ptr
+	}
+	var filter *C.goskia_image_filter
+	if backdrop != nil {
+		filter = backdrop.ptr
+	}
+	return int(C.goskia_canvas_save_layer_backdrop(c.ptr, C.float(l), C.float(t),
+		C.float(r), C.float(b), paint, filter))
+}
+
 func (c *Canvas) SaveLayerPaint(l, t, r, b float32, p *Paint) int {
 	if c == nil || c.ptr == nil {
 		return 0
