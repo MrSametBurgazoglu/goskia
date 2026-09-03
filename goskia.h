@@ -17,6 +17,21 @@ void goskia_gl_context_delete(goskia_gl_context* c);
 goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width, int height);
 void goskia_gl_flush(goskia_gl_context* c);
 const char* goskia_gl_last_error(void);
+
+// A DMA-BUF handle to a GL surface's texture: what a compositor imports
+// without a copy. The descriptor is the caller's to close; the buffer lives as
+// long as any descriptor to it does. Single-plane, the format as the driver
+// reports it (a DRM fourcc) with its modifier.
+typedef struct goskia_dmabuf {
+  int fd;
+  int stride;
+  int offset;
+  unsigned int fourcc;
+  unsigned long long modifier;
+  int width;
+  int height;
+} goskia_dmabuf;
+int goskia_surface_export_dmabuf(goskia_gl_context* c, goskia_surface* s, goskia_dmabuf* out);
 typedef struct goskia_canvas  goskia_canvas;
 typedef struct goskia_paint   goskia_paint;
 typedef struct goskia_path    goskia_path;

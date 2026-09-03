@@ -204,3 +204,77 @@ extern "C" void goskia_gl_flush(goskia_gl_context* c) {
   // readback on a GPU surface does not flush by itself.
   c->direct->flushAndSubmit();
 }
+
+// ---- DMA-BUF export -----------------------------------------------------------
+//
+// The surface's backing texture becomes an EGLImage, and Mesa exports that as
+// a DMA-BUF descriptor (EGL_MESA_image_dma_buf_export). The queue is flushed
+// first, so the descriptor names the pixels the last frame drew. A new
+// descriptor per call; the image is released at once, since the descriptor
+// alone keeps the buffer alive.
+
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+
+static PFNEGLCREATEIMAGEKHRPROC g_create_image = nullptr;
+static PFNEGLDESTROYIMAGEKHRPROC g_destroy_image = nullptr;
+static PFNEGLEXPORTDMABUFIMAGEQUERYMESAPROC g_export_query = nullptr;
+static PFNEGLEXPORTDMABUFIMAGEMESAPROC g_export = nullptr;
+
+static bool goskia_dmabuf_procs(void) {
+  if (g_export) return true;
+  g_create_image = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+  g_destroy_image = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
+  g_export_query = (PFNEGLEXPORTDMABUFIMAGEQUERYMESAPROC)eglGetProcAddress("eglExportDMABUFImageQueryMESA");
+  g_export = (PFNEGLEXPORTDMABUFIMAGEMESAPROC)eglGetProcAddress("eglExportDMABUFImageMESA");
+  return g_create_image && g_destroy_image && g_export_query && g_export;
+}
+
+extern "C" int goskia_surface_export_dmabuf(goskia_gl_context* c, goskia_surface* s, goskia_dmabuf* out) {
+  g_gl_error = nullptr;
+  if (!c || !c->direct || !s || !s->surface || !out) {
+    g_gl_error = "no GL surface to export";
+    return 0;
+  }
+  if (!goskia_dmabuf_procs()) {
+    g_gl_error = "this EGL cannot export a DMA-BUF (EGL_MESA_image_dma_buf_export)";
+    return 0;
+  }
+  GrBackendTexture texture = SkSurfaces::GetBackendTexture(
+      s->surface, SkSurfaces::BackendHandleAccess::kFlushRead);
+  GrGLTextureInfo info;
+  if (!texture.isValid() || !GrBackendTextures::GetGLTextureInfo(texture, &info)) {
+    g_gl_error = "the surface has no GL texture behind it";
+    return 0;
+  }
+  c->direct->flushAndSubmit();
+  EGLImageKHR image = g_create_image(c->display, c->context, EGL_GL_TEXTURE_2D_KHR,
+                                     (EGLClientBuffer)(uintptr_t)info.fID, nullptr);
+  if (image == EGL_NO_IMAGE_KHR) {
+    g_gl_error = "eglCreateImage from the surface's texture failed";
+    return 0;
+  }
+  int fourcc = 0, planes = 0;
+  EGLuint64KHR modifier = 0;
+  if (!g_export_query(c->display, image, &fourcc, &planes, &modifier) || planes != 1) {
+    g_destroy_image(c->display, image);
+    g_gl_error = "the driver would not describe the texture as a single-plane DMA-BUF";
+    return 0;
+  }
+  int fd = -1;
+  EGLint stride = 0, offset = 0;
+  if (!g_export(c->display, image, &fd, &stride, &offset) || fd < 0) {
+    g_destroy_image(c->display, image);
+    g_gl_error = "eglExportDMABUFImageMESA failed";
+    return 0;
+  }
+  g_destroy_image(c->display, image);
+  out->fd = fd;
+  out->stride = stride;
+  out->offset = offset;
+  out->fourcc = (unsigned int)fourcc;
+  out->modifier = (unsigned long long)modifier;
+  out->width = s->surface->width();
+  out->height = s->surface->height();
+  return 1;
+}
