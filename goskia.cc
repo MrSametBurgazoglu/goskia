@@ -1,4 +1,6 @@
 #include "include/core/SkSurface.h"
+#include "include/core/SkColorSpace.h"
+#include <cmath>
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkImageInfo.h"
@@ -49,6 +51,52 @@ extern "C" goskia_surface* goskia_surface_new_raster(int width, int height) {
   return new goskia_surface{surf.release()};
 }
 
+// The values of goskia.h's goskia_color_space, which this file does not
+// include (it declares its own extern "C" surface); kept equal by hand.
+enum { GOSKIA_CS_UNTAGGED = 0, GOSKIA_CS_SRGB = 1, GOSKIA_CS_DISPLAY_P3 = 2 };
+
+static sk_sp<SkColorSpace> color_space_for(int cs) {
+  switch (cs) {
+    case GOSKIA_CS_SRGB: return SkColorSpace::MakeSRGB();
+    case GOSKIA_CS_DISPLAY_P3: return SkColorSpace::MakeRGB(SkNamedTransferFn::kSRGB, SkNamedGamut::kDisplayP3);
+    default: return nullptr;
+  }
+}
+
+static int color_space_of(const sk_sp<SkColorSpace>& cs) {
+  if (!cs) return GOSKIA_CS_UNTAGGED;
+  if (cs->isSRGB()) return GOSKIA_CS_SRGB;
+  skcms_Matrix3x3 gamut;
+  if (cs->toXYZD50(&gamut)) {
+    skcms_Matrix3x3 p3 = SkNamedGamut::kDisplayP3;
+    bool same = true;
+    for (int r = 0; r < 3 && same; r++)
+      for (int c = 0; c < 3 && same; c++)
+        if (std::abs(gamut.vals[r][c] - p3.vals[r][c]) > 1e-4) same = false;
+    if (same) return GOSKIA_CS_DISPLAY_P3;
+  }
+  return GOSKIA_CS_UNTAGGED;
+}
+
+extern "C" goskia_surface* goskia_surface_new_raster_tagged(int width, int height, int color_space) {
+  auto info = SkImageInfo::MakeN32Premul(width, height, color_space_for(color_space));
+  auto surf = SkSurfaces::Raster(info, 0, nullptr);
+  if (!surf) return nullptr;
+  return new goskia_surface{surf.release()};
+}
+
+extern "C" int goskia_surface_color_space(goskia_surface* s) {
+  if (!s || !s->surface) return GOSKIA_CS_UNTAGGED;
+  return color_space_of(s->surface->imageInfo().refColorSpace());
+}
+
+extern "C" int goskia_surface_read_pixels_rgba_premul_in(goskia_surface* s, void* dst, int dstRowBytes, int color_space) {
+  if (!s || !s->surface || !dst) return 0;
+  auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
+                                kRGBA_8888_SkColorType, kPremul_SkAlphaType, color_space_for(color_space));
+  return s->surface->readPixels(info, dst, (size_t)dstRowBytes, 0, 0) ? 1 : 0;
+}
+
 extern "C" void goskia_surface_delete(goskia_surface* s) {
   if (!s) return;
   if (s->surface) s->surface->unref();
@@ -90,7 +138,10 @@ extern "C" void goskia_paint_delete(goskia_paint* p) {
 
 extern "C" void goskia_paint_set_color(goskia_paint* p, uint32_t argb) {
   if (!p) return;
-  p->paint.setColor(SkColor(argb));
+  // Declared sRGB, so a tagged destination converts it. An untagged
+  // destination takes the bytes as they are, which is what setColor did.
+  static const sk_sp<SkColorSpace> srgb = SkColorSpace::MakeSRGB();
+  p->paint.setColor4f(SkColor4f::FromColor(SkColor(argb)), srgb.get());
 }
 
 extern "C" void goskia_paint_set_anti_alias(goskia_paint* p, int on) {
@@ -360,8 +411,11 @@ struct goskia_image { sk_sp<SkImage> image; };
 // image_from_copy allocates a bitmap of `info`, copies the caller's rows in,
 // and snapshots it as an immutable SkImage. The copy is the contract: the Go
 // slice behind `pixels` is free the moment the constructor returns.
-static goskia_image* image_from_copy(const SkImageInfo& info, const void* pixels,
+static goskia_image* image_from_copy(const SkImageInfo& raw, const void* pixels,
                                      int rowBytes) {
+  // Decoded pixels are sRGB; saying so is what lets a tagged surface convert
+  // them. An untagged surface ignores the tag.
+  SkImageInfo info = raw.colorSpace() ? raw : raw.makeColorSpace(SkColorSpace::MakeSRGB());
   SkBitmap bitmap;
   if (!bitmap.tryAllocPixels(info)) return nullptr;
   SkPixmap src(info, pixels, (size_t)rowBytes);

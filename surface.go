@@ -34,6 +34,46 @@ func NewRasterSurface(width, height int) *Surface {
 	return &Surface{ptr: s, width: width, height: height}
 }
 
+// ColorSpace is how a surface is tagged. Untagged is the historical
+// behaviour: bytes in, the same bytes out, nothing converts. A tagged
+// surface converts what is drawn into it — every paint colour and image
+// this binding makes declares sRGB — and ReadPixelsRGBAPremulIn converts
+// back out into a space of the reader's choosing.
+type ColorSpace int
+
+const (
+	ColorSpaceUntagged  ColorSpace = 0
+	ColorSpaceSRGB      ColorSpace = 1
+	ColorSpaceDisplayP3 ColorSpace = 2
+)
+
+// NewRasterSurfaceTagged is NewRasterSurface with a colour space.
+func NewRasterSurfaceTagged(width, height int, space ColorSpace) *Surface {
+	s := C.goskia_surface_new_raster_tagged(C.int(width), C.int(height), C.int(space))
+	if s == nil {
+		return nil
+	}
+	return &Surface{ptr: s, width: width, height: height}
+}
+
+// ColorSpace answers the surface's tag.
+func (s *Surface) ColorSpace() ColorSpace {
+	if s == nil || s.ptr == nil {
+		return ColorSpaceUntagged
+	}
+	return ColorSpace(C.goskia_surface_color_space(s.ptr))
+}
+
+// ReadPixelsRGBAPremulIn reads the whole surface back as premultiplied RGBA
+// converted into space (Untagged = the surface's own bytes).
+func (s *Surface) ReadPixelsRGBAPremulIn(dst []byte, rowBytes int, space ColorSpace) bool {
+	if s == nil || s.ptr == nil || len(dst) < rowBytes*s.height {
+		return false
+	}
+	s.Flush()
+	return C.goskia_surface_read_pixels_rgba_premul_in(s.ptr, unsafe.Pointer(&dst[0]), C.int(rowBytes), C.int(space)) != 0
+}
+
 // Width returns the surface width in pixels.
 func (s *Surface) Width() int { return s.width }
 

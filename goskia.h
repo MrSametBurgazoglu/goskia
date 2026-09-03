@@ -37,6 +37,17 @@ typedef struct goskia_paint   goskia_paint;
 typedef struct goskia_path    goskia_path;
 
 goskia_surface* goskia_surface_new_raster(int width, int height);
+// Colour spaces a surface can be tagged with. Untagged (0) is what every
+// surface was before: bytes are bytes and nothing converts. A tagged surface
+// converts what is drawn into it from the colour space the draw declares —
+// every paint colour and every image this binding makes declares sRGB — and
+// a tagged readback converts back out.
+enum goskia_color_space { GOSKIA_CS_UNTAGGED = 0, GOSKIA_CS_SRGB = 1, GOSKIA_CS_DISPLAY_P3 = 2 };
+goskia_surface* goskia_surface_new_raster_tagged(int width, int height, int color_space);
+int goskia_surface_color_space(goskia_surface* s);
+// Read back RGBA premultiplied bytes converted INTO color_space (0 = the
+// surface's own bytes, unconverted).
+int goskia_surface_read_pixels_rgba_premul_in(goskia_surface* s, void* dst, int dstRowBytes, int color_space);
 void goskia_surface_delete(goskia_surface* s);
 
 // Canvas is non-owning: the underlying SkCanvas lives as long as the surface.
