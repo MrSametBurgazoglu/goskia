@@ -3,7 +3,9 @@ package goskia
 import (
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The nesting these tests cover is the whole reason the registry exists: a
@@ -200,5 +202,51 @@ func TestTwoContextsBindOnTwoThreadsAtOnce(t *testing.T) {
 	}()
 	if !<-done {
 		t.Error("the second context could not be bound on another thread while the first was held")
+	}
+}
+
+// No thread may bind a context another thread is still letting go of. The
+// last Release gave up the count, unlocked, and only then flushed and unbound;
+// another thread's Acquire in that window saw the context free and either was
+// refused by EGL — a spurious failure — or, where the driver did not refuse,
+// bound it and reset Ganesh while the first thread was still flushing it. Two
+// workers' canvases crashed in the driver that way
+// (offscreencanvas.convert.to.blob.w). It must wait, then bind.
+func TestAcquireWaitsForAnotherThreadsRelease(t *testing.T) {
+	c := testContext(t)
+	var inTail atomic.Bool
+	type result struct{ ok, duringTail bool }
+	got := make(chan result, 1)
+	beforeUnbind = func() {
+		beforeUnbind = nil
+		inTail.Store(true)
+		go func() {
+			ok := c.Acquire()
+			r := result{ok, inTail.Load()}
+			if ok {
+				c.Release()
+			}
+			got <- r
+		}()
+		time.Sleep(20 * time.Millisecond)
+		inTail.Store(false)
+	}
+	t.Cleanup(func() { beforeUnbind = nil })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if !c.Acquire() {
+			t.Error("the first Acquire failed")
+			return
+		}
+		c.Release()
+	}()
+	<-done
+	r := <-got
+	if !r.ok {
+		t.Fatal("Acquire was refused a context whose holder was releasing it")
+	}
+	if r.duringTail {
+		t.Fatal("Acquire bound the context while its holder was still flushing and unbinding it")
 	}
 }

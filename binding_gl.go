@@ -61,6 +61,12 @@ type bindState struct {
 	owner int
 }
 
+// beforeUnbind, when set, runs in the last Release just before the context is
+// flushed and unbound. Tests only: it holds that window open, which is where
+// another thread's Acquire used to find the context free while this thread
+// still had it current.
+var beforeUnbind func()
+
 // Acquire makes the context current on this goroutine's OS thread and locks the
 // goroutine there, or — if this thread already holds it — records one more level
 // of nesting and does no GL work at all.
@@ -78,32 +84,32 @@ func (c *GLContext) Acquire() bool {
 	self := syscall.Gettid()
 
 	c.bind.Lock()
+	defer c.bind.Unlock()
 	if c.bind.depth > 0 {
 		if c.bind.owner != self {
 			// Another thread holds the context. Refusing is the honest answer:
 			// EGL would fail this bind anyway, and stealing it would blank
 			// whatever that thread is in the middle of drawing.
-			c.bind.Unlock()
 			runtime.UnlockOSThread()
 			return false
 		}
 		c.bind.depth++
-		c.bind.Unlock()
 		// Already current on this thread: no eglMakeCurrent, and in particular
 		// no resetContext, which would throw away Ganesh's state mid-frame.
 		return true
 	}
-	c.bind.Unlock()
-
+	// The bind happens under the lock, and so does recording it. Checking
+	// depth, unlocking, and only then binding let two threads both see a free
+	// context and both bind it — Mesa does not reliably refuse the second
+	// eglMakeCurrent of a surfaceless context — and two workers' canvases then
+	// flushed one GrDirectContext from two threads at once and crashed in the
+	// driver (WPT offscreencanvas.convert.to.blob.w).
 	if !c.MakeCurrent() {
 		runtime.UnlockOSThread()
 		return false
 	}
-
-	c.bind.Lock()
 	c.bind.depth = 1
 	c.bind.owner = self
-	c.bind.Unlock()
 	return true
 }
 
@@ -114,19 +120,22 @@ func (c *GLContext) Release() {
 		return
 	}
 	c.bind.Lock()
+	defer c.bind.Unlock()
 	if c.bind.depth == 0 || c.bind.owner != syscall.Gettid() {
 		// A Release without a matching Acquire, or from the wrong thread.
 		// Doing nothing is right: unbinding here would take the context away
 		// from the thread that does own it.
-		c.bind.Unlock()
 		return
 	}
 	c.bind.depth--
-	last := c.bind.depth == 0
-	c.bind.Unlock()
-
-	if !last {
+	if c.bind.depth > 0 {
 		return
+	}
+	// Unbound before the lock goes, for the same reason Acquire binds under
+	// it: another thread may bind the moment depth reads zero, and this one
+	// has to have let go by then.
+	if beforeUnbind != nil {
+		beforeUnbind()
 	}
 	c.ReleaseCurrent()
 	runtime.UnlockOSThread()

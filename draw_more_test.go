@@ -200,3 +200,47 @@ func TestAddPolygonMatchesMoveLine(t *testing.T) {
 		t.Error("AddPolygon drew a different shape from MoveTo/LineTo/Close")
 	}
 }
+
+// An image shader repeats per axis: a 2x2 image with red at (0,0) tiled with
+// repeat on x and decal on y fills (2,0) red and leaves (0,2) empty.
+func TestImageShaderTilesPerAxis(t *testing.T) {
+	pix := make([]byte, 2*2*4)
+	pix[0], pix[3] = 255, 255 // (0,0) opaque red
+	img := NewImageRGBAPremul(pix, 2, 2, 8)
+	defer img.Delete()
+	shader := img.Shader(TileRepeat, TileDecal, true, nil)
+	if shader == nil {
+		t.Fatal("no shader")
+	}
+	defer shader.Delete()
+	surface := NewRasterSurface(6, 6)
+	defer surface.Delete()
+	surface.Canvas().Clear(0)
+	fill := NewPaint()
+	defer fill.Delete()
+	fill.SetShader(shader)
+	surface.Canvas().DrawRect(0, 0, 6, 6, fill)
+	if r, _, _, a := rgbaAt(t, surface, 6, 6, 2, 0); r != 255 || a != 255 {
+		t.Errorf("(2,0) is %d/%d, want the repeated red", r, a)
+	}
+	if _, _, _, a := rgbaAt(t, surface, 6, 6, 0, 2); a != 0 {
+		t.Errorf("(0,2) alpha %d, want decal's transparent", a)
+	}
+}
+
+// Nearest sampling keeps a 2x upscale's pixels hard: no blended colour.
+func TestDrawImageRectNearestKeepsPixelsHard(t *testing.T) {
+	pix := []byte{255, 0, 0, 255, 0, 0, 255, 255}
+	img := NewImageRGBAPremul(pix, 2, 1, 8)
+	defer img.Delete()
+	surface := NewRasterSurface(8, 4)
+	defer surface.Delete()
+	surface.Canvas().Clear(0)
+	surface.Canvas().DrawImageRectNearest(img, 0, 0, 2, 1, 0, 0, 8, 4, nil)
+	for x := 0; x < 8; x++ {
+		r, _, b, _ := rgbaAt(t, surface, 8, 4, x, 2)
+		if (r != 255 || b != 0) && (r != 0 || b != 255) {
+			t.Fatalf("x=%d is a blend (r=%d b=%d), want pure red or blue", x, r, b)
+		}
+	}
+}

@@ -99,6 +99,9 @@ void goskia_path_cubic_to(goskia_path* p, float x1, float y1,
                           float x2, float y2, float x3, float y3);
 void goskia_path_close(goskia_path* p);
 void goskia_path_set_even_odd(goskia_path* p, int evenOdd);
+goskia_path* goskia_path_stroked(goskia_path* src, float width, int cap, int join, float miter,
+                                 const float* dash, int dashCount, float phase, const float* ctm);
+void goskia_path_transform(goskia_path* p, const float* m);
 
 // Reads the whole surface into dst. dst must hold width*height*4 bytes;
 // dstRowBytes must be width*4. Returns 1 on success, 0 on failure.
@@ -250,6 +253,10 @@ int goskia_image_draw_rect_rgba(const void* src, int sw, int sh, int srcRowBytes
 // soften what it already sharpened.
 void goskia_canvas_draw_image(goskia_canvas* c, goskia_image* img,
                               float x, float y, goskia_paint* p);
+void goskia_canvas_draw_image_rect_nearest(goskia_canvas* c, goskia_image* img,
+                                           float sl, float st, float sr, float sb,
+                                           float dl, float dt, float dr, float db,
+                                           goskia_paint* p);
 void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* img,
                                    float sl, float st, float sr, float sb,
                                    float dl, float dt, float dr, float db,
@@ -339,6 +346,9 @@ int  goskia_canvas_save_layer_backdrop(goskia_canvas* c, float l, float t,
 // elliptical radial gradient is expressed, the radial factory being circular.
 // Returns NULL on invalid input; delete when done.
 typedef struct goskia_shader goskia_shader;
+// An image as a shader, tiled per axis; see Image.Shader.
+goskia_shader* goskia_image_shader(goskia_image* img, int tileX, int tileY,
+                                   int nearest, const float* lm);
 // A repeating shader over a picture's tile rectangle; see Picture.Shader.
 goskia_shader* goskia_shader_new_picture(goskia_picture* p,
                                          float tl, float tt, float tr, float tb,

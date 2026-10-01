@@ -65,6 +65,64 @@ func (p *Path) SetEvenOdd(evenOdd bool) {
 	C.goskia_path_set_even_odd(p.ptr, flag)
 }
 
+// StrokeCap is how an open stroke's ends are drawn.
+type StrokeCap int
+
+const (
+	CapButt StrokeCap = iota
+	CapRound
+	CapSquare
+)
+
+// StrokeJoin is how a stroke's corners are drawn.
+type StrokeJoin int
+
+const (
+	JoinMiter StrokeJoin = iota
+	JoinRound
+	JoinBevel
+)
+
+// Stroke describes a stroke for Path.Stroked. Dash, when it holds an even
+// number of positive intervals, dashes the stroke starting Phase into it.
+type Stroke struct {
+	Width float32
+	Cap   StrokeCap
+	Join  StrokeJoin
+	Miter float32
+	Dash  []float32
+	Phase float32
+}
+
+// Stroked is the area stroking the path covers, as a new path to fill —
+// Skia's stroker, which is Chromium's: its caps, joins and dashes, rather
+// than an approximation of them. ctm, when given, is the matrix the result is
+// drawn under, for the stroker's precision. nil for a width that strokes
+// nothing. The caller deletes the result.
+func (p *Path) Stroked(stroke Stroke, ctm *Matrix) *Path {
+	if p == nil || p.ptr == nil || !(stroke.Width > 0) {
+		return nil
+	}
+	var dash *C.float
+	if len(stroke.Dash) >= 2 {
+		dash = (*C.float)(unsafe.Pointer(&stroke.Dash[0]))
+	}
+	out := C.goskia_path_stroked(p.ptr, C.float(stroke.Width), C.int(stroke.Cap), C.int(stroke.Join),
+		C.float(stroke.Miter), dash, C.int(len(stroke.Dash)), C.float(stroke.Phase), matrixArg(ctm))
+	if out == nil {
+		return nil
+	}
+	return &Path{ptr: out}
+}
+
+// Transform maps the path through m (SkMatrix's affine row order), in place.
+func (p *Path) Transform(m Matrix) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	C.goskia_path_transform(p.ptr, (*C.float)(unsafe.Pointer(&m[0])))
+}
+
 // QuadTo appends a quadratic curve from the current point to (x2, y2),
 // using (x1, y1) as the control point.
 func (p *Path) QuadTo(x1, y1, x2, y2 float32) {

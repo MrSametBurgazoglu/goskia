@@ -118,6 +118,39 @@ func (c *Canvas) DrawImageRect(img *Image, sl, st, sr, sb, dl, dt, dr, db float3
 		C.float(dl), C.float(dt), C.float(dr), C.float(db), paint)
 }
 
+// DrawImageRectNearest is DrawImageRect sampled by nearest neighbour: what a
+// 2D canvas draws with when imageSmoothingEnabled is false.
+func (c *Canvas) DrawImageRectNearest(img *Image, sl, st, sr, sb, dl, dt, dr, db float32, p *Paint) {
+	if c == nil || c.ptr == nil || img == nil || img.ptr == nil {
+		return
+	}
+	var paint *C.goskia_paint
+	if p != nil {
+		paint = p.ptr
+	}
+	C.goskia_canvas_draw_image_rect_nearest(c.ptr, img.ptr,
+		C.float(sl), C.float(st), C.float(sr), C.float(sb),
+		C.float(dl), C.float(dt), C.float(dr), C.float(db), paint)
+}
+
+// Shader paints with the image, tiled per axis (TileRepeat, TileDecal for a
+// canvas pattern's no-repeat axis, ...) and mapped to the canvas through lm,
+// sampled linearly or by nearest neighbour.
+func (img *Image) Shader(tileX, tileY TileMode, nearest bool, lm *Matrix) *Shader {
+	if img == nil || img.ptr == nil {
+		return nil
+	}
+	var nearestFlag C.int
+	if nearest {
+		nearestFlag = 1
+	}
+	shader := C.goskia_image_shader(img.ptr, C.int(tileX), C.int(tileY), nearestFlag, matrixArg(lm))
+	if shader == nil {
+		return nil
+	}
+	return &Shader{ptr: shader}
+}
+
 // ScalePixelsPremul resizes premultiplied RGBA8888 pixels with Skia's own
 // sampler — bilinear with nearest-mip, the kernel Chromium paints CSS images
 // with at its default filter quality. Both slices are premultiplied

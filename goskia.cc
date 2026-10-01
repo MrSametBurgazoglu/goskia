@@ -34,6 +34,9 @@
 #include "include/effects/SkGradient.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/effects/SkLumaColorFilter.h"
+#include "include/effects/SkDashPathEffect.h"
+#include "include/core/SkPathUtils.h"
+#include "include/core/SkPathEffect.h"
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkImageFilter.h"
 #include "include/core/SkBlendMode.h"
@@ -219,6 +222,42 @@ extern "C" void goskia_path_cubic_to(goskia_path* p, float x1, float y1,
 extern "C" void goskia_path_close(goskia_path* p) {
   if (!p) return;
   p->builder.close();
+}
+
+// goskia_path_stroked is the area a stroke of src covers, as a new path to
+// fill: Skia's stroker, with its caps, joins, miter limit and, when dash holds
+// an even number of intervals, dashes. ctm, when given, is the matrix the
+// result will be drawn under, which the stroker uses for its precision. nullptr
+// for a width that strokes nothing.
+extern "C" goskia_path* goskia_path_stroked(goskia_path* src, float width, int cap, int join,
+                                            float miter, const float* dash, int dashCount,
+                                            float phase, const float* ctm) {
+  if (!src || !(width > 0)) return nullptr;
+  SkPaint paint;
+  paint.setStyle(SkPaint::kStroke_Style);
+  paint.setStrokeWidth(width);
+  if (cap < 0 || cap > (int)SkPaint::kLast_Cap) cap = (int)SkPaint::kButt_Cap;
+  if (join < 0 || join > (int)SkPaint::kLast_Join) join = (int)SkPaint::kMiter_Join;
+  paint.setStrokeCap((SkPaint::Cap)cap);
+  paint.setStrokeJoin((SkPaint::Join)join);
+  paint.setStrokeMiter(miter);
+  if (dash && dashCount >= 2 && dashCount % 2 == 0) {
+    paint.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, (size_t)dashCount), phase));
+  }
+  SkMatrix matrix = SkMatrix::I();
+  if (ctm) matrix.setAll(ctm[0], ctm[1], ctm[2], ctm[3], ctm[4], ctm[5], 0, 0, 1);
+  auto out = new goskia_path;
+  skpathutils::FillPathWithPaint(src->builder.snapshot(), paint, &out->builder, nullptr, matrix);
+  return out;
+}
+
+// goskia_path_transform maps the path through an affine matrix in SkMatrix's
+// row order, in place.
+extern "C" void goskia_path_transform(goskia_path* p, const float* m) {
+  if (!p || !m) return;
+  SkMatrix matrix;
+  matrix.setAll(m[0], m[1], m[2], m[3], m[4], m[5], 0, 0, 1);
+  p->builder = SkPathBuilder(p->builder.snapshot().makeTransform(matrix));
 }
 
 // goskia_path_set_even_odd picks the fill rule the path is drawn and clipped
@@ -663,6 +702,20 @@ extern "C" void goskia_canvas_draw_image(goskia_canvas* c, goskia_image* img,
                        p ? &p->paint : nullptr);
 }
 
+// goskia_canvas_draw_image_rect_nearest is draw_image_rect sampled by nearest
+// neighbour: canvas 2D's imageSmoothingEnabled = false, and pixel art.
+extern "C" void goskia_canvas_draw_image_rect_nearest(goskia_canvas* c, goskia_image* img,
+                                                      float sl, float st, float sr, float sb,
+                                                      float dl, float dt, float dr, float db,
+                                                      goskia_paint* p) {
+  if (!c || !c->canvas || !img || !img->image) return;
+  c->canvas->drawImageRect(img->image, SkRect::MakeLTRB(sl, st, sr, sb),
+                           SkRect::MakeLTRB(dl, dt, dr, db),
+                           SkSamplingOptions(SkFilterMode::kNearest),
+                           p ? &p->paint : nullptr,
+                           SkCanvas::kFast_SrcRectConstraint);
+}
+
 extern "C" void goskia_canvas_draw_image_rect(goskia_canvas* c, goskia_image* img,
                                               float sl, float st, float sr, float sb,
                                               float dl, float dt, float dr, float db,
@@ -826,6 +879,20 @@ extern "C" goskia_shader* goskia_shader_new_picture(goskia_picture* p,
   return wrap_shader(p->picture->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat,
                                             SkFilterMode::kLinear,
                                             build_local_matrix(lm, &storage), &tile));
+}
+
+// goskia_image_shader repeats (or clamps, mirrors, decals) an image per axis
+// through lm, sampled linearly or, when nearest is set, by nearest neighbour.
+extern "C" goskia_shader* goskia_image_shader(goskia_image* img, int tileX, int tileY,
+                                              int nearest, const float* lm) {
+  if (!img || !img->image) return nullptr;
+  if (tileX < 0 || tileX > (int)SkTileMode::kLastTileMode) tileX = (int)SkTileMode::kClamp;
+  if (tileY < 0 || tileY > (int)SkTileMode::kLastTileMode) tileY = (int)SkTileMode::kClamp;
+  SkMatrix storage;
+  SkSamplingOptions sampling = nearest ? SkSamplingOptions(SkFilterMode::kNearest)
+                                       : SkSamplingOptions(SkFilterMode::kLinear);
+  return wrap_shader(img->image->makeShader((SkTileMode)tileX, (SkTileMode)tileY, sampling,
+                                            build_local_matrix(lm, &storage)));
 }
 
 extern "C" void goskia_shader_delete(goskia_shader* s) {

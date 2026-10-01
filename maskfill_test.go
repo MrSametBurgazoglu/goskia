@@ -66,3 +66,38 @@ func TestLumaFilterMasksByLuminance(t *testing.T) {
 		t.Errorf("where the mask drew nothing the alpha is %d, want 0", a)
 	}
 }
+
+// Skia's stroker: a butt-capped horizontal line 10 wide covers 5 either side
+// of it and nothing past its ends; a round cap reaches past them.
+func TestStrokedPathCoversThePen(t *testing.T) {
+	for _, c := range []struct {
+		cap     StrokeCap
+		pastEnd bool
+	}{{CapButt, false}, {CapRound, true}} {
+		line := NewPath()
+		line.MoveTo(10, 20)
+		line.LineTo(30, 20)
+		outline := line.Stroked(Stroke{Width: 10, Cap: c.cap, Miter: 4}, nil)
+		line.Delete()
+		if outline == nil {
+			t.Fatal("no outline")
+		}
+		surface := NewRasterSurface(40, 40)
+		surface.Canvas().Clear(0)
+		paint := NewPaint()
+		paint.SetColor(0xFF000000)
+		surface.Canvas().DrawPath(outline, paint)
+		if _, _, _, a := rgbaAt(t, surface, 40, 40, 20, 16); a != 255 {
+			t.Errorf("cap %d: (20,16) inside the pen is %d", c.cap, a)
+		}
+		if _, _, _, a := rgbaAt(t, surface, 40, 40, 20, 26); a != 0 {
+			t.Errorf("cap %d: (20,26) past the pen is %d", c.cap, a)
+		}
+		if _, _, _, a := rgbaAt(t, surface, 40, 40, 32, 20); (a == 255) != c.pastEnd {
+			t.Errorf("cap %d: (32,20) past the end is %d", c.cap, a)
+		}
+		paint.Delete()
+		outline.Delete()
+		surface.Delete()
+	}
+}
