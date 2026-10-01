@@ -563,6 +563,29 @@ extern "C" goskia_typeface* goskia_typeface_new_from_data(const void* data, size
 
 extern "C" void goskia_typeface_delete(goskia_typeface* t) { delete t; }
 
+static SkFont goskia_text_font(goskia_typeface* tf, float size, int embolden) {
+  SkFont font(tf->tf, size);
+  font.setEdging(SkFont::Edging::kAntiAlias);
+  font.setHinting(SkFontHinting::kNone);
+  font.setSubpixel(true);
+  font.setEmbolden(embolden != 0);
+  return font;
+}
+
+extern "C" void goskia_canvas_draw_glyphs(goskia_canvas* c, goskia_typeface* tf, float size,
+                                          int embolden, const uint16_t* glyphs,
+                                          const float* xy, int count, goskia_paint* p) {
+  if (!c || !c->canvas || !tf || !tf->tf || !glyphs || !xy || count <= 0 || size <= 0 || !p) return;
+  SkFont font = goskia_text_font(tf, size, embolden);
+  SkTextBlobBuilder builder;
+  const auto& run = builder.allocRunPos(font, count);
+  std::memcpy(run.glyphs, glyphs, (size_t)count * sizeof(uint16_t));
+  std::memcpy(run.pos, xy, (size_t)count * 2 * sizeof(float));
+  auto blob = builder.make();
+  if (!blob) return;
+  c->canvas->drawTextBlob(blob, 0, 0, p->paint);
+}
+
 extern "C" int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowBytes,
                                        goskia_typeface* tf, float size, uint32_t argb,
                                        int embolden, const uint16_t* glyphs,

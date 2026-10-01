@@ -210,6 +210,14 @@ typedef struct goskia_typeface goskia_typeface;
 goskia_typeface* goskia_typeface_new_from_data(const void* data, size_t len, float wght);
 void goskia_typeface_delete(goskia_typeface* t);
 
+// goskia_canvas_draw_glyphs draws `count` positioned glyphs of a typeface on
+// a canvas with the given paint (colour, shader, blend, alpha), under the
+// canvas's current matrix and clip. Same font flags as goskia_draw_glyphs_rgba:
+// antialiased, unhinted, subpixel-positioned. xy holds baseline origins.
+void goskia_canvas_draw_glyphs(goskia_canvas* c, goskia_typeface* tf, float size,
+                               int embolden, const uint16_t* glyphs,
+                               const float* xy, int count, goskia_paint* p);
+
 // goskia_draw_glyphs_rgba draws `count` glyphs of a typeface at the given
 // positions (x,y pairs, baseline origin, in pixels) into a premultiplied
 // RGBA8888 buffer, antialiased, unhinted, subpixel-positioned — the way

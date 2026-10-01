@@ -30,8 +30,20 @@ func NewTypefaceFromData(data []byte, wght float64) *Typeface {
 		return nil
 	}
 	t := &Typeface{ptr: ptr}
-	runtime.SetFinalizer(t, func(t *Typeface) { C.goskia_typeface_delete(t.ptr) })
+	runtime.SetFinalizer(t, (*Typeface).Delete)
 	return t
+}
+
+// Delete releases the typeface now rather than at the collector's leisure.
+// A finalizer alone left a document's webfaces resident long after the page
+// was gone. Idempotent; a deleted typeface draws nothing.
+func (t *Typeface) Delete() {
+	if t == nil || t.ptr == nil {
+		return
+	}
+	C.goskia_typeface_delete(t.ptr)
+	t.ptr = nil
+	runtime.SetFinalizer(t, nil)
 }
 
 // DrawGlyphs draws positioned glyphs into a premultiplied RGBA buffer,
@@ -55,4 +67,25 @@ func (t *Typeface) DrawGlyphs(dst []byte, w, h, rowBytes int, size float64,
 		(*C.float)(unsafe.Pointer(&positions[0])), C.int(len(glyphs)))
 	runtime.KeepAlive(t)
 	return ok != 0
+}
+
+// DrawGlyphs draws positioned glyphs on the canvas with p, under the canvas's
+// current matrix and clip: the GPU-path twin of Typeface.DrawGlyphs. The
+// paint supplies the colour, or a shader for gradient-filled text; it should
+// be antialiased. positions holds baseline-origin x,y pairs, one per glyph.
+func (c *Canvas) DrawGlyphs(t *Typeface, size float64, embolden bool,
+	glyphs []uint16, positions []float32, p *Paint) {
+	if c == nil || t == nil || t.ptr == nil || p == nil || len(glyphs) == 0 ||
+		len(positions) != 2*len(glyphs) {
+		return
+	}
+	var emboldenFlag C.int
+	if embolden {
+		emboldenFlag = 1
+	}
+	C.goskia_canvas_draw_glyphs(c.ptr, t.ptr, C.float(size), emboldenFlag,
+		(*C.uint16_t)(unsafe.Pointer(&glyphs[0])),
+		(*C.float)(unsafe.Pointer(&positions[0])), C.int(len(glyphs)), p.ptr)
+	runtime.KeepAlive(t)
+	runtime.KeepAlive(p)
 }
