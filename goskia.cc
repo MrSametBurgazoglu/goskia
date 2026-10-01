@@ -941,6 +941,10 @@ extern "C" goskia_image_filter* goskia_image_filter_blur(float sigmaX, float sig
                                                          goskia_image_filter* input) {
   auto filter = SkImageFilters::Blur(sigmaX, sigmaY,
                                      input ? input->filter : nullptr);
+  // A zero blur is its input, which Skia returns as is — null when the input
+  // is the layer itself. Null is this API's refusal, so the layer is made an
+  // explicit node instead.
+  if (!filter && sigmaX >= 0 && sigmaY >= 0) filter = SkImageFilters::Offset(0, 0, nullptr);
   if (!filter) return nullptr;
   return new goskia_image_filter{std::move(filter)};
 }

@@ -310,6 +310,36 @@ goskia_image_filter* goskia_image_filter_drop_shadow_only(float dx, float dy,
                                                           uint32_t argb,
                                                           goskia_image_filter* input);
 goskia_image_filter* goskia_image_filter_luma(goskia_image_filter* input);
+// Filter graph nodes for SVG's filter primitives (filter_graph.cc). A nil
+// input reads the layer itself, as with the CSS filters above.
+goskia_image_filter* goskia_image_filter_offset(float dx, float dy, goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_crop(float l, float t, float r, float b,
+                                              goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_blend(int mode, goskia_image_filter* background,
+                                               goskia_image_filter* foreground);
+goskia_image_filter* goskia_image_filter_arithmetic(float k1, float k2, float k3, float k4,
+                                                    goskia_image_filter* background,
+                                                    goskia_image_filter* foreground);
+goskia_image_filter* goskia_image_filter_merge(goskia_image_filter** inputs, int count);
+goskia_image_filter* goskia_image_filter_flood(uint32_t argb);
+goskia_image_filter* goskia_image_filter_noise(int turbulence, float baseX, float baseY,
+                                               int octaves, float seed, const float* m6);
+goskia_image_filter* goskia_image_filter_displacement(int xChannel, int yChannel, float scale,
+                                                      goskia_image_filter* displacement,
+                                                      goskia_image_filter* color);
+goskia_image_filter* goskia_image_filter_morphology(int dilate, float rx, float ry,
+                                                    goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_tile(const float* src, const float* dst,
+                                              goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_image(goskia_image* image, const float* dst);
+goskia_image_filter* goskia_image_filter_table(const uint8_t* a, const uint8_t* r,
+                                               const uint8_t* g, const uint8_t* b,
+                                               goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_gamma(int toLinear, goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_lighting(int specular, int kind, const float* p,
+                                                  uint32_t color, float surfaceScale, float k,
+                                                  float shininess, goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_empty(void);
 void goskia_image_filter_delete(goskia_image_filter* f);
 void goskia_paint_set_image_filter(goskia_paint* p, goskia_image_filter* f);
 
