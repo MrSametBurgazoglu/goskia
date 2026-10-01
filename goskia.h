@@ -15,6 +15,7 @@ int goskia_gl_context_make_current(goskia_gl_context* c);
 void goskia_gl_context_release_current(goskia_gl_context* c);
 void goskia_gl_context_delete(goskia_gl_context* c);
 goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width, int height);
+const char* goskia_gl_renderer(goskia_gl_context* c);
 // goskia_surface_new_gl_tagged is goskia_surface_new_gl with a GOSKIA_CS_* colour space.
 goskia_surface* goskia_surface_new_gl_tagged(goskia_gl_context* c, int width, int height, int color_space);
 void goskia_gl_flush(goskia_gl_context* c);

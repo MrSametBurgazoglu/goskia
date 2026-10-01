@@ -23,6 +23,7 @@
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <GL/gl.h>
 
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
@@ -210,6 +211,14 @@ extern "C" goskia_surface* goskia_surface_new_gl_tagged(goskia_gl_context* c, in
     return nullptr;
   }
   return new goskia_surface{surf.release()};
+}
+
+// goskia_gl_renderer is GL_RENDERER for the context, which must be current:
+// "AMD Radeon RX 9060 XT (radeonsi, gfx1200, ...)", or "llvmpipe (LLVM ...)"
+// when Mesa fell back to rasterising on the CPU. NULL when unavailable.
+extern "C" const char* goskia_gl_renderer(goskia_gl_context* c) {
+  if (!c || !c->context) return nullptr;
+  return reinterpret_cast<const char*>(glGetString(GL_RENDERER));
 }
 
 extern "C" void goskia_gl_flush(goskia_gl_context* c) {

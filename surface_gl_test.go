@@ -184,3 +184,16 @@ func TestSnapshotDrawsAndIsCopyOnWrite(t *testing.T) {
 		t.Errorf("snapshot drew %v, want the red it was taken at", pixels[:4])
 	}
 }
+
+func TestRendererNamesTheDevice(t *testing.T) {
+	context := testContext(t)
+	if !context.Acquire() {
+		t.Fatal("acquire")
+	}
+	defer context.Release()
+	if name := context.Renderer(); name == "" {
+		t.Error("GL_RENDERER is empty")
+	} else {
+		t.Logf("GL_RENDERER %q", name)
+	}
+}

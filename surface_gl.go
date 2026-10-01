@@ -122,6 +122,21 @@ func (c *GLContext) NewGLSurface(width, height int) (*Surface, error) {
 	return &Surface{ptr: s, width: width, height: height, gl: c}, nil
 }
 
+// Renderer is GL_RENDERER: which driver and device the context draws with.
+// The context must be current on this thread. Mesa answers "llvmpipe ..." or
+// "softpipe" when it could not reach a GPU and rasterises on the CPU instead,
+// which a caller that wants the GPU has to treat as having none.
+func (c *GLContext) Renderer() string {
+	if c == nil || c.ptr == nil {
+		return ""
+	}
+	name := C.goskia_gl_renderer(c.ptr)
+	if name == nil {
+		return ""
+	}
+	return C.GoString(name)
+}
+
 // NewGLSurfaceTagged is NewGLSurface with a colour space, as
 // NewRasterSurfaceTagged is NewRasterSurface with one: drawing in sRGB onto a
 // Display-P3 surface converts.
