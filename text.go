@@ -89,3 +89,26 @@ func (c *Canvas) DrawGlyphs(t *Typeface, size float64, embolden bool,
 	runtime.KeepAlive(t)
 	runtime.KeepAlive(p)
 }
+
+// GlyphBounds is the union of the glyphs' outline bounds, each at its
+// position, with the font flags DrawGlyphs draws with: the ink a run would
+// make, without drawing it. ok is false when no glyph has any (spaces).
+func (t *Typeface) GlyphBounds(size float64, embolden bool, glyphs []uint16,
+	positions []float32) (left, top, right, bottom float32, ok bool) {
+	if t == nil || t.ptr == nil || len(glyphs) == 0 || len(positions) != 2*len(glyphs) {
+		return 0, 0, 0, 0, false
+	}
+	var emboldenFlag C.int
+	if embolden {
+		emboldenFlag = 1
+	}
+	var out [4]C.float
+	got := C.goskia_typeface_glyph_bounds(t.ptr, C.float(size), emboldenFlag,
+		(*C.uint16_t)(unsafe.Pointer(&glyphs[0])),
+		(*C.float)(unsafe.Pointer(&positions[0])), C.int(len(glyphs)), &out[0])
+	runtime.KeepAlive(t)
+	if got == 0 {
+		return 0, 0, 0, 0, false
+	}
+	return float32(out[0]), float32(out[1]), float32(out[2]), float32(out[3]), true
+}

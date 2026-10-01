@@ -233,6 +233,11 @@ void goskia_canvas_draw_glyphs(goskia_canvas* c, goskia_typeface* tf, float size
                                int embolden, const uint16_t* glyphs,
                                const float* xy, int count, goskia_paint* p);
 
+// goskia_typeface_glyph_bounds writes the union of positioned glyphs' outline
+// bounds (left, top, right, bottom) to out; 0 when none has ink.
+int goskia_typeface_glyph_bounds(goskia_typeface* tf, float size, int embolden,
+                                 const uint16_t* glyphs, const float* xy, int count, float* out);
+
 // goskia_draw_glyphs_rgba draws `count` glyphs of a typeface at the given
 // positions (x,y pairs, baseline origin, in pixels) into a premultiplied
 // RGBA8888 buffer, antialiased, unhinted, subpixel-positioned — the way

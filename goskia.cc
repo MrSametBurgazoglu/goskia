@@ -2,6 +2,7 @@
 #include "include/core/SkColorSpace.h"
 #include "modules/skcms/skcms.h"
 #include <cmath>
+#include <vector>
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkImageInfo.h"
@@ -646,6 +647,30 @@ extern "C" void goskia_canvas_draw_glyphs(goskia_canvas* c, goskia_typeface* tf,
   auto blob = builder.make();
   if (!blob) return;
   c->canvas->drawTextBlob(blob, 0, 0, p->paint);
+}
+
+// goskia_typeface_glyph_bounds is the union of the glyphs' outline bounds,
+// each offset to its position, with the same font flags as the draw: what
+// canvas measureText's actualBoundingBox values are, without drawing. Writes
+// left, top, right, bottom to out and returns 1, or 0 when no glyph has ink.
+extern "C" int goskia_typeface_glyph_bounds(goskia_typeface* tf, float size, int embolden,
+                                            const uint16_t* glyphs, const float* xy, int count,
+                                            float* out) {
+  if (!tf || !tf->tf || !glyphs || !xy || count <= 0 || size <= 0 || !out) return 0;
+  SkFont font = goskia_text_font(tf, size, embolden);
+  std::vector<SkRect> bounds((size_t)count);
+  font.getBounds(SkSpan(glyphs, (size_t)count), SkSpan(bounds), nullptr);
+  SkRect all = SkRect::MakeEmpty();
+  for (int i = 0; i < count; i++) {
+    if (bounds[i].isEmpty()) continue;
+    all.join(bounds[i].makeOffset(xy[2 * i], xy[2 * i + 1]));
+  }
+  if (all.isEmpty()) return 0;
+  out[0] = all.fLeft;
+  out[1] = all.fTop;
+  out[2] = all.fRight;
+  out[3] = all.fBottom;
+  return 1;
 }
 
 extern "C" int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowBytes,
