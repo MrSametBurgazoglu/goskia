@@ -36,9 +36,10 @@ Go API:
   paint's colour), `Canvas.DrawImage / DrawImageRect` (nearest sampling —
   consumers scale on the CPU with the filter they want before upload).
 
-GPU (GL) and text (SkShaper / SkParagraph) are later phases; text deliberately
-so — the consuming engine shapes with HarfBuzz and rasterises with FreeType,
-and hands this library finished masks.
+GPU surfaces over EGL (`NewGLContext`, `NewGLSurface`, DMA-BUF export) are part
+of every build: the engine this exists for draws only on the GPU, so the build
+needs EGL and GL development libraries (`pkg-config egl gl`). Text arrives as
+positioned glyphs (`Canvas.DrawGlyphs`); shaping stays with the engine.
 
 ## Quick start (linux x86_64)
 

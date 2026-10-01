@@ -1,14 +1,11 @@
-//go:build gl
-
 // A Skia surface backed by the GPU, over EGL.
 //
 // # Why this is a separate translation unit
 //
 // Everything here links against libEGL and libGL and calls into Skia's Ganesh
-// backend. A build that does not ask for the GPU must not need any of it — no
-// EGL headers to compile, no GL libraries to link — so the file carries a
-// build constraint and the cgo directives that pull those libraries in live
-// beside it in surface_gl.go rather than in surface.go.
+// backend. It was once optional behind a `gl` build tag; it is part of every
+// build now, and the cgo directives that pull those libraries in live beside
+// it in surface_gl.go.
 //
 // # Surfaceless, and what to do when that is not available
 //

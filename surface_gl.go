@@ -1,5 +1,3 @@
-//go:build gl
-
 package goskia
 
 /*
@@ -16,13 +14,11 @@ import (
 	"runtime"
 )
 
-// GPU-backed surfaces, behind the `gl` build tag.
+// GPU-backed surfaces.
 //
-// The tag is not a preference — it is what keeps the default build from
-// needing EGL headers or GL libraries at all. Everything in this file and in
-// goskia_gl.cc is absent from a build that does not ask for it, and
-// [GLAvailable] answers false there, which is what an engine chooses its paint
-// path from.
+// These used to sit behind a `gl` build tag so a default build needed no EGL
+// headers or GL libraries. The engine this package exists for now draws only
+// on the GPU, so GL is part of every build and the tag is gone.
 //
 // # Honest absence
 //
@@ -32,8 +28,9 @@ import (
 // surface pretending to be a GPU one: a caller that asked for the GPU path has
 // to be able to tell that it did not get it.
 
-// GLAvailable reports whether this binary was built with GPU support. It is a
-// constant per build, not a runtime probe — see NewGLContext for that.
+// GLAvailable reports whether this binary was built with GPU support. Every
+// build is; it is kept for callers written against the tagged API. Whether a
+// driver is reachable is NewGLContext's question.
 func GLAvailable() bool { return true }
 
 // GLContext is a GL context and Skia's Ganesh context over it.

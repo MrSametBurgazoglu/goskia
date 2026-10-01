@@ -1,5 +1,3 @@
-//go:build gl
-
 package goskia
 
 import (
@@ -96,7 +94,7 @@ func TestAClosedGLContextRefuses(t *testing.T) {
 // The build tag's own claim.
 func TestGLAvailableIsTrueUnderTheTag(t *testing.T) {
 	if !GLAvailable() {
-		t.Errorf("GLAvailable is false in a build with the gl tag")
+		t.Errorf("GLAvailable is false; every build has GL")
 	}
 }
 
