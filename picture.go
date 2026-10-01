@@ -92,3 +92,16 @@ func (c *Canvas) DrawPicture(p *Picture, dx, dy float32) {
 	}
 	C.goskia_canvas_draw_picture(c.ptr, p.ptr, C.float(dx), C.float(dy))
 }
+
+// Shader tiles the picture's (l, t)-(r, b) rectangle in both directions,
+// mapped to the canvas through lm — an SVG <pattern>. nil when the picture is.
+func (p *Picture) Shader(l, t, r, b float32, lm *Matrix) *Shader {
+	if p == nil || p.ptr == nil || !(r > l) || !(b > t) {
+		return nil
+	}
+	shader := C.goskia_shader_new_picture(p.ptr, C.float(l), C.float(t), C.float(r), C.float(b), matrixArg(lm))
+	if shader == nil {
+		return nil
+	}
+	return &Shader{ptr: shader}
+}

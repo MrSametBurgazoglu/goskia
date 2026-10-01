@@ -187,8 +187,11 @@ extern "C" goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width
   auto info = SkImageInfo::MakeN32Premul(width, height);
   // Budgeted: the surface belongs to Skia's own cache, which is what lets a
   // resized viewport reuse the memory rather than growing the process by one
-  // framebuffer per resize.
-  auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info);
+  // framebuffer per resize. Top-left origin: GL's default stores rows
+  // bottom-up, and an exported DMA-BUF is read by the compositor top-down,
+  // so a bottom-left surface appeared upside down in the shell.
+  auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info, 0,
+                                       kTopLeft_GrSurfaceOrigin, nullptr);
   if (!surf) {
     g_gl_error = "SkSurfaces::RenderTarget failed";
     return nullptr;
@@ -205,7 +208,8 @@ extern "C" goskia_surface* goskia_surface_new_gl_tagged(goskia_gl_context* c, in
     return nullptr;
   }
   auto info = SkImageInfo::MakeN32Premul(width, height, goskia_color_space_for(color_space));
-  auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info);
+  auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info, 0,
+                                       kTopLeft_GrSurfaceOrigin, nullptr);
   if (!surf) {
     g_gl_error = "SkSurfaces::RenderTarget failed";
     return nullptr;

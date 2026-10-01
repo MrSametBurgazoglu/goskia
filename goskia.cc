@@ -33,6 +33,7 @@
 #include <cstring>
 #include "include/effects/SkGradient.h"
 #include "include/effects/SkImageFilters.h"
+#include "include/effects/SkLumaColorFilter.h"
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkImageFilter.h"
 #include "include/core/SkBlendMode.h"
@@ -218,6 +219,14 @@ extern "C" void goskia_path_cubic_to(goskia_path* p, float x1, float y1,
 extern "C" void goskia_path_close(goskia_path* p) {
   if (!p) return;
   p->builder.close();
+}
+
+// goskia_path_set_even_odd picks the fill rule the path is drawn and clipped
+// with: even-odd when evenOdd is non-zero, nonzero winding (Skia's default)
+// otherwise.
+extern "C" void goskia_path_set_even_odd(goskia_path* p, int evenOdd) {
+  if (!p) return;
+  p->builder.setFillType(evenOdd ? SkPathFillType::kEvenOdd : SkPathFillType::kWinding);
 }
 
 extern "C" int goskia_surface_read_pixels(goskia_surface* s, void* dst, int dstRowBytes) {
@@ -803,6 +812,22 @@ extern "C" goskia_shader* goskia_shader_new_sweep(float cx, float cy,
       make_gradient(in, tileMode, inPremul), build_local_matrix(lm, &storage)));
 }
 
+// goskia_shader_new_picture tiles a picture: the tile is (tl, tt)-(tr, tb) in
+// the picture's own coordinates, repeated in both directions, mapped to the
+// canvas through lm. Skia rasterises the tile at the scale the draw needs, so
+// a small tile under a large matrix stays sharp, and the repetitions meet
+// without the seams per-tile clipping leaves.
+extern "C" goskia_shader* goskia_shader_new_picture(goskia_picture* p,
+                                                    float tl, float tt, float tr, float tb,
+                                                    const float* lm) {
+  if (!p || !p->picture) return nullptr;
+  SkMatrix storage;
+  SkRect tile = SkRect::MakeLTRB(tl, tt, tr, tb);
+  return wrap_shader(p->picture->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat,
+                                            SkFilterMode::kLinear,
+                                            build_local_matrix(lm, &storage), &tile));
+}
+
 extern "C" void goskia_shader_delete(goskia_shader* s) {
   delete s;
 }
@@ -834,6 +859,16 @@ extern "C" goskia_image_filter* goskia_image_filter_color_matrix(const float* m,
   auto colorFilter = SkColorFilters::Matrix(m);
   if (!colorFilter) return nullptr;
   auto filter = SkImageFilters::ColorFilter(std::move(colorFilter),
+                                            input ? input->filter : nullptr);
+  if (!filter) return nullptr;
+  return new goskia_image_filter{std::move(filter)};
+}
+
+// goskia_image_filter_luma turns colour into coverage: the result is
+// transparent black with alpha = alpha x luma(r, g, b), the Rec. 709 weights on
+// the unlinearised channels -- an SVG luminance mask.
+extern "C" goskia_image_filter* goskia_image_filter_luma(goskia_image_filter* input) {
+  auto filter = SkImageFilters::ColorFilter(SkLumaColorFilter::Make(),
                                             input ? input->filter : nullptr);
   if (!filter) return nullptr;
   return new goskia_image_filter{std::move(filter)};

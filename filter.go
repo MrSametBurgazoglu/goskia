@@ -54,6 +54,17 @@ func ColorMatrixFilter(matrix [20]float32, input *ImageFilter) *ImageFilter {
 	return &ImageFilter{ptr: f}
 }
 
+// LumaFilter turns colour into coverage: transparent black whose alpha is the
+// input's alpha times its luminance (Rec. 709 weights, sRGB values as they
+// are). Composited destination-in, it is an SVG luminance mask.
+func LumaFilter(input *ImageFilter) *ImageFilter {
+	f := C.goskia_image_filter_luma(inputPtr(input))
+	if f == nil {
+		return nil
+	}
+	return &ImageFilter{ptr: f}
+}
+
 // DropShadowFilter draws the source and a blurred, offset, tinted copy behind
 // it. The colour is 0xAARRGGBB, as everywhere else here.
 func DropShadowFilter(dx, dy, sigmaX, sigmaY float32, argb uint32, input *ImageFilter) *ImageFilter {

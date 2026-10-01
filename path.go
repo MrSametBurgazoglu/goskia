@@ -52,6 +52,19 @@ func (p *Path) AddPolygon(xy []float32, close bool) {
 	C.goskia_path_add_polygon(p.ptr, (*C.float)(unsafe.Pointer(&xy[0])), C.int(len(xy)/2), closeFlag)
 }
 
+// SetEvenOdd picks the fill rule: even-odd when evenOdd is set, nonzero
+// winding (the default) otherwise. It governs both DrawPath and ClipPath.
+func (p *Path) SetEvenOdd(evenOdd bool) {
+	if p == nil || p.ptr == nil {
+		return
+	}
+	var flag C.int
+	if evenOdd {
+		flag = 1
+	}
+	C.goskia_path_set_even_odd(p.ptr, flag)
+}
+
 // QuadTo appends a quadratic curve from the current point to (x2, y2),
 // using (x1, y1) as the control point.
 func (p *Path) QuadTo(x1, y1, x2, y2 float32) {

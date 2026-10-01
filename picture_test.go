@@ -59,3 +59,37 @@ func TestPictureReplaysWhereDrawn(t *testing.T) {
 		t.Fatalf("the replay ignored the canvas clip at x=14: (%d,%d,%d)", r, g, b)
 	}
 }
+
+// A picture shader repeats its tile: a 10x10 tile with a 5x5 red square in its
+// corner, filling a 40x40 rect, puts red at (2,2) and (12,12) and none at (7,7).
+func TestPictureShaderRepeatsTheTile(t *testing.T) {
+	recorder := NewRecorder(10, 10)
+	red := NewPaint()
+	defer red.Delete()
+	red.SetColor(0xFFFF0000)
+	recorder.Canvas().DrawRect(0, 0, 5, 5, red)
+	picture := recorder.Finish()
+	defer picture.Delete()
+
+	shader := picture.Shader(0, 0, 10, 10, nil)
+	if shader == nil {
+		t.Fatal("no shader")
+	}
+	defer shader.Delete()
+	surface := NewRasterSurface(40, 40)
+	defer surface.Delete()
+	surface.Canvas().Clear(0xFFFFFFFF)
+	fill := NewPaint()
+	defer fill.Delete()
+	fill.SetShader(shader)
+	surface.Canvas().DrawRect(0, 0, 40, 40, fill)
+	for _, probe := range []struct {
+		x, y int
+		red  bool
+	}{{2, 2, true}, {12, 12, true}, {32, 22, true}, {7, 7, false}, {17, 2, false}} {
+		r, g, _, _ := rgbaAt(t, surface, 40, 40, probe.x, probe.y)
+		if got := r == 255 && g == 0; got != probe.red {
+			t.Errorf("(%d,%d) red=%v, want %v", probe.x, probe.y, got, probe.red)
+		}
+	}
+}

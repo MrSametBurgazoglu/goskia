@@ -98,6 +98,7 @@ void goskia_path_quad_to(goskia_path* p, float x1, float y1, float x2, float y2)
 void goskia_path_cubic_to(goskia_path* p, float x1, float y1,
                           float x2, float y2, float x3, float y3);
 void goskia_path_close(goskia_path* p);
+void goskia_path_set_even_odd(goskia_path* p, int evenOdd);
 
 // Reads the whole surface into dst. dst must hold width*height*4 bytes;
 // dstRowBytes must be width*4. Returns 1 on success, 0 on failure.
@@ -296,6 +297,7 @@ goskia_image_filter* goskia_image_filter_drop_shadow_only(float dx, float dy,
                                                           float sigmaX, float sigmaY,
                                                           uint32_t argb,
                                                           goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_luma(goskia_image_filter* input);
 void goskia_image_filter_delete(goskia_image_filter* f);
 void goskia_paint_set_image_filter(goskia_paint* p, goskia_image_filter* f);
 
@@ -337,6 +339,10 @@ int  goskia_canvas_save_layer_backdrop(goskia_canvas* c, float l, float t,
 // elliptical radial gradient is expressed, the radial factory being circular.
 // Returns NULL on invalid input; delete when done.
 typedef struct goskia_shader goskia_shader;
+// A repeating shader over a picture's tile rectangle; see Picture.Shader.
+goskia_shader* goskia_shader_new_picture(goskia_picture* p,
+                                         float tl, float tt, float tr, float tb,
+                                         const float* lm);
 // pts: 4 floats, the two endpoints of the gradient line (x0, y0, x1, y1).
 goskia_shader* goskia_shader_new_linear(const float* pts, const uint32_t* argb,
                                         const float* pos, int count,
