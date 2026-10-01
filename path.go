@@ -5,6 +5,8 @@ package goskia
 */
 import "C"
 
+import "unsafe"
+
 // Path wraps an in-progress Skia path. In m150, path construction lives on
 // SkPathBuilder; the C shim holds one and snapshots it to an immutable SkPath
 // at DrawPath time. Delete when done (the builder is heap-allocated in C).
@@ -33,6 +35,21 @@ func (p *Path) LineTo(x, y float32) {
 		return
 	}
 	C.goskia_path_line_to(p.ptr, C.float(x), C.float(y))
+}
+
+// AddPolygon appends one contour through the x,y pairs in xy, closed when
+// close is set. It is MoveTo and a LineTo per point in a single call: a
+// caller handing over flattened outlines crossed the cgo boundary once per
+// vertex, which was most of what recording a canvas stroke cost.
+func (p *Path) AddPolygon(xy []float32, close bool) {
+	if p == nil || p.ptr == nil || len(xy) < 2 {
+		return
+	}
+	var closeFlag C.int
+	if close {
+		closeFlag = 1
+	}
+	C.goskia_path_add_polygon(p.ptr, (*C.float)(unsafe.Pointer(&xy[0])), C.int(len(xy)/2), closeFlag)
 }
 
 // QuadTo appends a quadratic curve from the current point to (x2, y2),

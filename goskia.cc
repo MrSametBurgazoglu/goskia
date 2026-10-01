@@ -191,6 +191,13 @@ extern "C" void goskia_path_move_to(goskia_path* p, float x, float y) {
   p->builder.moveTo(x, y);
 }
 
+extern "C" void goskia_path_add_polygon(goskia_path* p, const float* xy, int count, int close) {
+  if (!p || !xy || count < 1) return;
+  p->builder.moveTo(xy[0], xy[1]);
+  for (int i = 1; i < count; i++) p->builder.lineTo(xy[2 * i], xy[2 * i + 1]);
+  if (close) p->builder.close();
+}
+
 extern "C" void goskia_path_line_to(goskia_path* p, float x, float y) {
   if (!p) return;
   p->builder.lineTo(x, y);

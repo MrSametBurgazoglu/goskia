@@ -177,3 +177,26 @@ func TestSavePNG(t *testing.T) {
 		t.Fatalf("decoded height: got %d, want %d", got, want)
 	}
 }
+
+// AddPolygon is MoveTo plus LineTos plus Close: both build the same fill.
+func TestAddPolygonMatchesMoveLine(t *testing.T) {
+	draw := func(build func(*Path)) []byte {
+		s := NewRasterSurface(16, 16)
+		defer s.Delete()
+		s.Canvas().Clear(0)
+		p := NewPath()
+		defer p.Delete()
+		build(p)
+		paint := NewPaint()
+		defer paint.Delete()
+		paint.SetColor(0xFF00FF00)
+		paint.SetAntiAlias(true)
+		s.Canvas().DrawPath(p, paint)
+		return s.ReadPixels()
+	}
+	a := draw(func(p *Path) { p.AddPolygon([]float32{1, 1, 14, 2, 8, 15}, true) })
+	b := draw(func(p *Path) { p.MoveTo(1, 1); p.LineTo(14, 2); p.LineTo(8, 15); p.Close() })
+	if string(a) != string(b) {
+		t.Error("AddPolygon drew a different shape from MoveTo/LineTo/Close")
+	}
+}

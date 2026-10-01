@@ -86,6 +86,9 @@ goskia_path* goskia_path_new(void);
 void goskia_path_delete(goskia_path* p);
 void goskia_path_move_to(goskia_path* p, float x, float y);
 void goskia_path_line_to(goskia_path* p, float x, float y);
+// goskia_path_add_polygon appends one contour through `count` x,y points,
+// closed when close != 0: MoveTo the first, LineTo the rest, in one call.
+void goskia_path_add_polygon(goskia_path* p, const float* xy, int count, int close);
 void goskia_path_quad_to(goskia_path* p, float x1, float y1, float x2, float y2);
 // Cubic segments. CSS needs them for clip-path's path() and for any curve an
 // SVG `d` attribute carries, neither of which a quadratic can express exactly.
