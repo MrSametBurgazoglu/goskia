@@ -195,6 +195,23 @@ extern "C" goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width
   return new goskia_surface{surf.release()};
 }
 
+sk_sp<SkColorSpace> goskia_color_space_for(int cs);
+
+extern "C" goskia_surface* goskia_surface_new_gl_tagged(goskia_gl_context* c, int width,
+                                                        int height, int color_space) {
+  if (!c || !c->direct) {
+    g_gl_error = "no GL context";
+    return nullptr;
+  }
+  auto info = SkImageInfo::MakeN32Premul(width, height, goskia_color_space_for(color_space));
+  auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info);
+  if (!surf) {
+    g_gl_error = "SkSurfaces::RenderTarget failed";
+    return nullptr;
+  }
+  return new goskia_surface{surf.release()};
+}
+
 extern "C" void goskia_gl_flush(goskia_gl_context* c) {
   if (!c || !c->direct) return;
   // Reading pixels back is the only thing that observes the drawing, and a

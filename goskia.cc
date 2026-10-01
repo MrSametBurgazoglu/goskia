@@ -56,7 +56,7 @@ extern "C" goskia_surface* goskia_surface_new_raster(int width, int height) {
 // include (it declares its own extern "C" surface); kept equal by hand.
 enum { GOSKIA_CS_UNTAGGED = 0, GOSKIA_CS_SRGB = 1, GOSKIA_CS_DISPLAY_P3 = 2 };
 
-static sk_sp<SkColorSpace> color_space_for(int cs) {
+sk_sp<SkColorSpace> goskia_color_space_for(int cs) {
   switch (cs) {
     case GOSKIA_CS_SRGB: return SkColorSpace::MakeSRGB();
     case GOSKIA_CS_DISPLAY_P3: return SkColorSpace::MakeRGB(SkNamedTransferFn::kSRGB, SkNamedGamut::kDisplayP3);
@@ -80,7 +80,7 @@ static int color_space_of(const sk_sp<SkColorSpace>& cs) {
 }
 
 extern "C" goskia_surface* goskia_surface_new_raster_tagged(int width, int height, int color_space) {
-  auto info = SkImageInfo::MakeN32Premul(width, height, color_space_for(color_space));
+  auto info = SkImageInfo::MakeN32Premul(width, height, goskia_color_space_for(color_space));
   auto surf = SkSurfaces::Raster(info, 0, nullptr);
   if (!surf) return nullptr;
   return new goskia_surface{surf.release()};
@@ -94,7 +94,7 @@ extern "C" int goskia_surface_color_space(goskia_surface* s) {
 extern "C" int goskia_surface_read_pixels_rgba_premul_in(goskia_surface* s, void* dst, int dstRowBytes, int color_space) {
   if (!s || !s->surface || !dst) return 0;
   auto info = SkImageInfo::Make(s->surface->width(), s->surface->height(),
-                                kRGBA_8888_SkColorType, kPremul_SkAlphaType, color_space_for(color_space));
+                                kRGBA_8888_SkColorType, kPremul_SkAlphaType, goskia_color_space_for(color_space));
   return s->surface->readPixels(info, dst, (size_t)dstRowBytes, 0, 0) ? 1 : 0;
 }
 
@@ -157,7 +157,7 @@ extern "C" void goskia_paint_set_color(goskia_paint* p, uint32_t argb) {
 
 extern "C" void goskia_paint_set_color4f_in(goskia_paint* p, float r, float g, float b, float a, int color_space) {
   if (!p) return;
-  sk_sp<SkColorSpace> space = color_space_for(color_space);
+  sk_sp<SkColorSpace> space = goskia_color_space_for(color_space);
   if (!space) space = SkColorSpace::MakeSRGB();
   p->paint.setColor4f(SkColor4f{r, g, b, a}, space.get());
 }

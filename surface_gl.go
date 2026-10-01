@@ -35,7 +35,8 @@ func GLAvailable() bool { return true }
 
 // GLContext is a GL context and Skia's Ganesh context over it.
 type GLContext struct {
-	ptr *C.goskia_gl_context
+	ptr  *C.goskia_gl_context
+	bind bindState
 }
 
 // NewGLContext creates a GPU context on EGL's surfaceless platform.
@@ -115,6 +116,20 @@ func (c *GLContext) NewGLSurface(width, height int) (*Surface, error) {
 		return nil, errors.New("goskia: the GL context is closed")
 	}
 	s := C.goskia_surface_new_gl(c.ptr, C.int(width), C.int(height))
+	if s == nil {
+		return nil, errors.New("goskia: " + lastGLError())
+	}
+	return &Surface{ptr: s, width: width, height: height, gl: c}, nil
+}
+
+// NewGLSurfaceTagged is NewGLSurface with a colour space, as
+// NewRasterSurfaceTagged is NewRasterSurface with one: drawing in sRGB onto a
+// Display-P3 surface converts.
+func (c *GLContext) NewGLSurfaceTagged(width, height int, space ColorSpace) (*Surface, error) {
+	if c == nil || c.ptr == nil {
+		return nil, errors.New("goskia: the GL context is closed")
+	}
+	s := C.goskia_surface_new_gl_tagged(c.ptr, C.int(width), C.int(height), C.int(space))
 	if s == nil {
 		return nil, errors.New("goskia: " + lastGLError())
 	}

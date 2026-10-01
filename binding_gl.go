@@ -23,6 +23,14 @@ import (
 // over white came out black, which reads as a blending bug and is a context
 // ownership bug.
 //
+// # Per context
+//
+// The count lives on the context. EGL's rule is one thread per context, so two
+// contexts can be held by two threads at once, and a process that gives
+// off-screen work (a worker's canvas) a context of its own needs exactly
+// that: the main thread can hold its frame context while a worker binds the
+// other one.
+//
 // # Why per thread, and not one counter
 //
 // EGL allows a context to be current on **one thread at a time**, and this
@@ -44,7 +52,7 @@ import (
 // this draws into are all Linux here, and syscall.Gettid is the thread id the
 // kernel and the driver already agree on.
 
-var bindings struct {
+type bindState struct {
 	sync.Mutex
 	// depth is how many Acquires are outstanding on the owning thread, and
 	// owner is that thread. depth 0 means nothing is bound and owner is
@@ -69,33 +77,33 @@ func (c *GLContext) Acquire() bool {
 	runtime.LockOSThread()
 	self := syscall.Gettid()
 
-	bindings.Lock()
-	if bindings.depth > 0 {
-		if bindings.owner != self {
+	c.bind.Lock()
+	if c.bind.depth > 0 {
+		if c.bind.owner != self {
 			// Another thread holds the context. Refusing is the honest answer:
 			// EGL would fail this bind anyway, and stealing it would blank
 			// whatever that thread is in the middle of drawing.
-			bindings.Unlock()
+			c.bind.Unlock()
 			runtime.UnlockOSThread()
 			return false
 		}
-		bindings.depth++
-		bindings.Unlock()
+		c.bind.depth++
+		c.bind.Unlock()
 		// Already current on this thread: no eglMakeCurrent, and in particular
 		// no resetContext, which would throw away Ganesh's state mid-frame.
 		return true
 	}
-	bindings.Unlock()
+	c.bind.Unlock()
 
 	if !c.MakeCurrent() {
 		runtime.UnlockOSThread()
 		return false
 	}
 
-	bindings.Lock()
-	bindings.depth = 1
-	bindings.owner = self
-	bindings.Unlock()
+	c.bind.Lock()
+	c.bind.depth = 1
+	c.bind.owner = self
+	c.bind.Unlock()
 	return true
 }
 
@@ -105,17 +113,17 @@ func (c *GLContext) Release() {
 	if c == nil || c.ptr == nil {
 		return
 	}
-	bindings.Lock()
-	if bindings.depth == 0 || bindings.owner != syscall.Gettid() {
+	c.bind.Lock()
+	if c.bind.depth == 0 || c.bind.owner != syscall.Gettid() {
 		// A Release without a matching Acquire, or from the wrong thread.
 		// Doing nothing is right: unbinding here would take the context away
 		// from the thread that does own it.
-		bindings.Unlock()
+		c.bind.Unlock()
 		return
 	}
-	bindings.depth--
-	last := bindings.depth == 0
-	bindings.Unlock()
+	c.bind.depth--
+	last := c.bind.depth == 0
+	c.bind.Unlock()
 
 	if !last {
 		return
@@ -127,11 +135,14 @@ func (c *GLContext) Release() {
 // HeldDepth is how deep the current nesting is on this thread: 0 when this
 // thread holds no binding. For tests and for an assertion at a seam that
 // believes it is inside a frame.
-func HeldDepth() int {
-	bindings.Lock()
-	defer bindings.Unlock()
-	if bindings.depth == 0 || bindings.owner != syscall.Gettid() {
+func (c *GLContext) HeldDepth() int {
+	if c == nil {
 		return 0
 	}
-	return bindings.depth
+	c.bind.Lock()
+	defer c.bind.Unlock()
+	if c.bind.depth == 0 || c.bind.owner != syscall.Gettid() {
+		return 0
+	}
+	return c.bind.depth
 }

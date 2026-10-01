@@ -35,7 +35,7 @@ func TestNestedAcquireKeepsTheContextBound(t *testing.T) {
 	if !context.Acquire() {
 		t.Fatal("the first Acquire failed")
 	}
-	if got := HeldDepth(); got != 1 {
+	if got := context.HeldDepth(); got != 1 {
 		t.Fatalf("depth after one Acquire = %d, want 1", got)
 	}
 
@@ -43,14 +43,14 @@ func TestNestedAcquireKeepsTheContextBound(t *testing.T) {
 	if !context.Acquire() {
 		t.Fatal("the nested Acquire failed")
 	}
-	if got := HeldDepth(); got != 2 {
+	if got := context.HeldDepth(); got != 2 {
 		t.Fatalf("depth after two Acquires = %d, want 2", got)
 	}
 
 	// **The line the whole file is about.** The inner release must not unbind:
 	// the frame around it is still drawing.
 	context.Release()
-	if got := HeldDepth(); got != 1 {
+	if got := context.HeldDepth(); got != 1 {
 		t.Fatalf("the inner Release dropped the depth to %d, want 1", got)
 	}
 	// And the context is still usable — a surface allocated here would have
@@ -62,7 +62,7 @@ func TestNestedAcquireKeepsTheContextBound(t *testing.T) {
 	surface.Delete()
 
 	context.Release()
-	if got := HeldDepth(); got != 0 {
+	if got := context.HeldDepth(); got != 0 {
 		t.Fatalf("depth after the outer Release = %d, want 0", got)
 	}
 }
@@ -114,26 +114,26 @@ func TestUnmatchedReleaseIsIgnored(t *testing.T) {
 	context := testContext(t)
 
 	context.Release() // nothing held
-	if got := HeldDepth(); got != 0 {
+	if got := context.HeldDepth(); got != 0 {
 		t.Fatalf("depth = %d after a bare Release", got)
 	}
 
 	if !context.Acquire() {
 		t.Fatal("Acquire failed")
 	}
-	depth := HeldDepth()
+	depth := context.HeldDepth()
 	done := make(chan int)
 	go func() {
 		// A different goroutine, and — because the holder is locked to its
 		// thread — a different OS thread. Its Release must not take the
 		// binding away from the holder.
 		context.Release()
-		done <- HeldDepth()
+		done <- context.HeldDepth()
 	}()
 	if got := <-done; got != 0 {
 		t.Errorf("a non-owning thread reports depth %d, want 0", got)
 	}
-	if got := HeldDepth(); got != depth {
+	if got := context.HeldDepth(); got != depth {
 		t.Errorf("a foreign Release changed the owner's depth to %d, want %d", got, depth)
 	}
 	context.Release()
@@ -158,7 +158,7 @@ func TestConcurrentAcquireIsSerialised(t *testing.T) {
 				mu.Unlock()
 				return
 			}
-			if got := HeldDepth(); got != 1 {
+			if got := context.HeldDepth(); got != 1 {
 				t.Errorf("a holder sees depth %d, want 1", got)
 			}
 			mu.Lock()
@@ -175,7 +175,30 @@ func TestConcurrentAcquireIsSerialised(t *testing.T) {
 	if granted == 0 {
 		t.Error("no goroutine ever got the context")
 	}
-	if got := HeldDepth(); got != 0 {
+	if got := context.HeldDepth(); got != 0 {
 		t.Errorf("depth after everything released = %d, want 0", got)
+	}
+}
+
+// Two contexts are two bindings: a thread holding one does not stop another
+// thread binding the other. This is what lets a worker's canvas draw on the
+// GPU while the main thread is inside a frame.
+func TestTwoContextsBindOnTwoThreadsAtOnce(t *testing.T) {
+	first := testContext(t)
+	second := testContext(t)
+	if !first.Acquire() {
+		t.Fatal("first Acquire failed")
+	}
+	defer first.Release()
+	done := make(chan bool)
+	go func() {
+		ok := second.Acquire()
+		if ok {
+			second.Release()
+		}
+		done <- ok
+	}()
+	if !<-done {
+		t.Error("the second context could not be bound on another thread while the first was held")
 	}
 }
