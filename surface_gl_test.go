@@ -147,3 +147,40 @@ func TestMakeCurrentLetsAnotherGoroutineDraw(t *testing.T) {
 			bound[:4])
 	}
 }
+
+// A snapshot of a GPU surface draws into another GPU surface as what was on
+// the first, and later drawing on the first does not reach the snapshot.
+func TestSnapshotDrawsAndIsCopyOnWrite(t *testing.T) {
+	context := testContext(t)
+	if !context.Acquire() {
+		t.Fatal("acquire")
+	}
+	defer context.Release()
+	src, err := context.NewGLSurface(8, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Delete()
+	dst, err := context.NewGLSurface(8, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Delete()
+	src.Canvas().Clear(0xFFFF0000)
+	snap := src.Snapshot()
+	if snap == nil {
+		t.Fatal("no snapshot")
+	}
+	defer snap.Delete()
+	src.Canvas().Clear(0xFF0000FF)
+	dst.Canvas().Clear(0)
+	dst.Canvas().DrawImage(snap, 0, 0, nil)
+	dst.Flush()
+	pixels := make([]byte, 8*8*4)
+	if !dst.ReadPixelsRGBAInto(pixels, 8*4) {
+		t.Fatal("readback")
+	}
+	if pixels[0] != 0xFF || pixels[2] != 0 {
+		t.Errorf("snapshot drew %v, want the red it was taken at", pixels[:4])
+	}
+}

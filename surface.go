@@ -228,3 +228,19 @@ func (s *Surface) WriteRGBAPremul(src []byte, srcRowBytes int) bool {
 	return C.goskia_surface_write_rgba_premul(s.ptr,
 		unsafe.Pointer(&src[0]), C.int(srcRowBytes)) != 0
 }
+
+// Snapshot is the surface's current pixels as an Image that can be drawn onto
+// another canvas. Nothing is copied until the surface is drawn into again
+// (copy-on-write); on a GPU surface the image is a texture in the same
+// context, so drawing it into a GPU frame reads nothing back. The caller
+// deletes it. nil on failure.
+func (s *Surface) Snapshot() *Image {
+	if s == nil || s.ptr == nil {
+		return nil
+	}
+	ptr := C.goskia_surface_snapshot(s.ptr)
+	if ptr == nil {
+		return nil
+	}
+	return &Image{ptr: ptr, width: s.width, height: s.height}
+}

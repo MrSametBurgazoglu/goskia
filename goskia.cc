@@ -563,6 +563,13 @@ extern "C" goskia_typeface* goskia_typeface_new_from_data(const void* data, size
 
 extern "C" void goskia_typeface_delete(goskia_typeface* t) { delete t; }
 
+extern "C" goskia_image* goskia_surface_snapshot(goskia_surface* s) {
+  if (!s || !s->surface) return nullptr;
+  auto image = s->surface->makeImageSnapshot();
+  if (!image) return nullptr;
+  return new goskia_image{std::move(image)};
+}
+
 static SkFont goskia_text_font(goskia_typeface* tf, float size, int embolden) {
   SkFont font(tf->tf, size);
   font.setEdging(SkFont::Edging::kAntiAlias);

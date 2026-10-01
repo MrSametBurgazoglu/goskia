@@ -210,6 +210,11 @@ typedef struct goskia_typeface goskia_typeface;
 goskia_typeface* goskia_typeface_new_from_data(const void* data, size_t len, float wght);
 void goskia_typeface_delete(goskia_typeface* t);
 
+// goskia_surface_snapshot is the surface's current pixels as an image, without
+// a copy until the surface is next drawn into (Skia's copy-on-write). On a GPU
+// surface the image is a texture in the same context. NULL on failure.
+goskia_image* goskia_surface_snapshot(goskia_surface* s);
+
 // goskia_canvas_draw_glyphs draws `count` positioned glyphs of a typeface on
 // a canvas with the given paint (colour, shader, blend, alpha), under the
 // canvas's current matrix and clip. Same font flags as goskia_draw_glyphs_rgba:

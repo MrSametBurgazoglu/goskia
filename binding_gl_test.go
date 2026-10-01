@@ -1,6 +1,7 @@
 package goskia
 
 import (
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -11,6 +12,12 @@ import (
 
 func testContext(t *testing.T) *GLContext {
 	t.Helper()
+	// The constructor binds the context to the thread it runs on, and the
+	// release has to happen on that same thread: a goroutine that moved
+	// between the two left the context current on a thread nobody would
+	// release it from, and the next Acquire failed about one run in fifteen.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	context, err := NewGLContext()
 	if err != nil {
 		t.Skipf("no GPU context on this machine: %v", err)
