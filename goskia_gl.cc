@@ -27,7 +27,9 @@
 
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
+#include "include/core/SkSurfaceProps.h"
 #include "include/core/SkImageInfo.h"
+#include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
@@ -41,6 +43,15 @@
 // the header, because the header is the C API and this is an implementation
 // detail of two translation units that both hold SkSurface pointers.
 struct goskia_surface { SkSurface* surface; };
+
+// The surface properties every GL surface is made with. See the options in
+// goskia_gl_context_new: the flag is what lets fMinDistanceFieldFontSize keep
+// distance-field text out of the mask range.
+static const SkSurfaceProps* goskia_gl_surface_props() {
+  static const SkSurfaceProps props(SkSurfaceProps::kUseDeviceIndependentFonts_Flag,
+                                    kUnknown_SkPixelGeometry);
+  return &props;
+}
 
 struct goskia_gl_context {
   EGLDisplay display;
@@ -114,7 +125,23 @@ extern "C" goskia_gl_context* goskia_gl_context_new() {
     eglDestroyContext(display, context);
     return nullptr;
   }
-  auto direct = GrDirectContexts::MakeGL(interface);
+  // Text on these surfaces is never drawn from a distance field. Ganesh's
+  // default draws a run whose device size lies between 162px and
+  // fGlyphsAsPathsFontSize (324) from a signed distance field, and that field's
+  // edges are soft: Ahem's square glyph at 200px covered its outer columns by
+  // 82%. The raster canvas draws a FreeType mask below 256px and a path above,
+  // which is Chromium's text. Ganesh has no switch for SDF text alone: the
+  // range is [162, max] on a surface without kUseDeviceIndependentFonts and
+  // [fMinDistanceFieldFontSize, max] on one with it, and max is also the
+  // ceiling for masks -- lowering it sends mid-size runs to 64px canonical
+  // paths, which sit 1/20000 em off where the mask does. So: the flag on every
+  // surface (goskia_gl_surface_props), and min = max = 256. A mask is taken
+  // only below max, and SDF only at or above min, so neither ever reaches SDF;
+  // masks stay masks to 256px and paths begin there, as on the raster canvas.
+  GrContextOptions options;
+  options.fMinDistanceFieldFontSize = 256;
+  options.fGlyphsAsPathsFontSize = 256;
+  auto direct = GrDirectContexts::MakeGL(interface, options);
   if (!direct) {
     g_gl_error = "GrDirectContexts::MakeGL failed";
     eglDestroyContext(display, context);
@@ -194,7 +221,7 @@ extern "C" goskia_surface* goskia_surface_new_gl(goskia_gl_context* c, int width
   // bottom-up, and an exported DMA-BUF is read by the compositor top-down,
   // so a bottom-left surface appeared upside down in the shell.
   auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info, 0,
-                                       kTopLeft_GrSurfaceOrigin, nullptr);
+                                       kTopLeft_GrSurfaceOrigin, goskia_gl_surface_props());
   if (!surf) {
     g_gl_error = "SkSurfaces::RenderTarget failed";
     return nullptr;
@@ -212,7 +239,7 @@ extern "C" goskia_surface* goskia_surface_new_gl_tagged(goskia_gl_context* c, in
   }
   auto info = SkImageInfo::MakeN32Premul(width, height, goskia_color_space_for(color_space));
   auto surf = SkSurfaces::RenderTarget(c->direct, skgpu::Budgeted::kYes, info, 0,
-                                       kTopLeft_GrSurfaceOrigin, nullptr);
+                                       kTopLeft_GrSurfaceOrigin, goskia_gl_surface_props());
   if (!surf) {
     g_gl_error = "SkSurfaces::RenderTarget failed";
     return nullptr;

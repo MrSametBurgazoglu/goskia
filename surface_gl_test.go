@@ -1,7 +1,10 @@
 package goskia
 
 import (
+	"os"
+	"os/exec"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -195,5 +198,85 @@ func TestRendererNamesTheDevice(t *testing.T) {
 		t.Error("GL_RENDERER is empty")
 	} else {
 		t.Logf("GL_RENDERER %q", name)
+	}
+}
+
+// Large text on the GPU canvas covers what the raster canvas's does. Ganesh's
+// default draws a run between 162px and 324px from a signed distance field,
+// which softens every edge: pixels a FreeType mask covers fully come out
+// partly covered, and ink bleeds into pixels it does not reach. The context
+// and its surfaces are built so that range is never taken, and the GPU draws
+// the raster canvas's mask below 256px. Partly covered pixels are not
+// compared: Ganesh's mask contrast differs from the raster blitter's at every
+// size. 100px was never in the range; 200px and 250px were.
+func TestGLLargeTextCoversWhatTheRasterOneDoes(t *testing.T) {
+	out, err := exec.Command("fc-match", "-f", "%{file}", "sans-serif").Output()
+	if err != nil {
+		t.Skip("no fontconfig")
+	}
+	data, err := os.ReadFile(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Skip("no font file")
+	}
+	typeface := NewTypefaceFromData(data, 0)
+	if typeface == nil {
+		t.Fatal("typeface did not parse")
+	}
+	defer typeface.Delete()
+	context, err := NewGLContext()
+	if err != nil {
+		t.Skipf("no GPU context here: %v", err)
+	}
+	defer context.Close()
+
+	const h = 43 // H in most Latin faces
+	for _, size := range []float64{100, 200, 250} {
+		width, height := int(size)+16, int(size)+16
+		draw := func(s *Surface) {
+			canvas := s.Canvas()
+			canvas.Clear(0xffffffff)
+			paint := NewPaint()
+			defer paint.Delete()
+			paint.SetColor(0xff000000)
+			paint.SetAntiAlias(true)
+			canvas.DrawGlyphs(typeface, size, false, []uint16{h},
+				[]float32{8, float32(8 + size*0.8)}, paint)
+		}
+		want := make([]byte, width*height*4)
+		got := make([]byte, width*height*4)
+		cpu := NewRasterSurface(width, height)
+		draw(cpu)
+		ok := cpu.ReadPixelsRGBAInto(want, width*4)
+		cpu.Delete()
+		if !ok {
+			t.Fatal("raster readback failed")
+		}
+		gpu, err := context.NewGLSurface(width, height)
+		if err != nil {
+			t.Fatalf("GL surface: %v", err)
+		}
+		draw(gpu)
+		gpu.Flush()
+		ok = gpu.ReadPixelsRGBAInto(got, width*4)
+		gpu.Delete()
+		if !ok {
+			t.Fatal("GPU readback failed")
+		}
+		solid, differing := 0, 0
+		for i := 0; i < len(want); i += 4 {
+			if want[i] == 0 {
+				solid++
+			}
+			if (want[i] == 0 || want[i] == 0xff) && got[i] != want[i] {
+				differing++
+			}
+		}
+		if solid == 0 {
+			t.Fatalf("%vpx: the raster canvas covered no pixel fully", size)
+		}
+		if differing != 0 {
+			t.Errorf("%vpx: %d pixels the raster canvas covers fully or not at all "+
+				"are partly covered on the GPU (%d fully covered)", size, differing, solid)
+		}
 	}
 }
