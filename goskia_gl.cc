@@ -33,6 +33,9 @@
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "include/gpu/ganesh/gl/egl/GrGLMakeEGLInterface.h"
+#include "include/core/SkYUVAInfo.h"
+#include "include/core/SkYUVAPixmaps.h"
+#include "include/gpu/ganesh/SkImageGanesh.h"
 
 // The same one-field wrapper goskia.cc defines. Repeated rather than moved to
 // the header, because the header is the C API and this is an implementation
@@ -327,6 +330,52 @@ extern "C" goskia_image* goskia_image_from_gl_texture(goskia_gl_context* c, unsi
                                                      kRGBA_8888_SkColorType, kPremul_SkAlphaType, nullptr);
   if (!image) {
     g_gl_error = "SkImages::BorrowTextureFrom refused the texture";
+    return nullptr;
+  }
+  auto* out = new goskia_image();
+  out->image = std::move(image);
+  return out;
+}
+
+// goskia_image_from_yuv_planes: Skia's own YUVA image, which samples the
+// planes as textures and converts in the shader. The upload happens here —
+// a direct context instantiates the plane proxies at once — so the caller's
+// buffers are free when this returns; the test over it rewrites them to
+// make sure.
+extern "C" goskia_image* goskia_image_from_yuv_planes(goskia_gl_context* c, int width, int height,
+                                                      int nv12, int color_space,
+                                                      const void* y, int y_stride,
+                                                      const void* u, int u_stride,
+                                                      const void* v, int v_stride) {
+  g_gl_error = nullptr;
+  if (!c || !c->direct || width <= 0 || height <= 0 || !y || !u || (!nv12 && !v)) {
+    g_gl_error = "no GL context or planes to upload";
+    return nullptr;
+  }
+  if (color_space < 0 || color_space > kLastEnum_SkYUVColorSpace) {
+    g_gl_error = "unknown YUV colour space";
+    return nullptr;
+  }
+  const int chromaW = (width + 1) / 2, chromaH = (height + 1) / 2;
+  SkYUVAInfo info({width, height},
+                  nv12 ? SkYUVAInfo::PlaneConfig::kY_UV : SkYUVAInfo::PlaneConfig::kY_U_V,
+                  SkYUVAInfo::Subsampling::k420, (SkYUVColorSpace)color_space);
+  SkPixmap planes[SkYUVAInfo::kMaxPlanes];
+  planes[0] = SkPixmap(SkImageInfo::Make(width, height, kGray_8_SkColorType, kUnpremul_SkAlphaType), y, (size_t)y_stride);
+  if (nv12) {
+    planes[1] = SkPixmap(SkImageInfo::Make(chromaW, chromaH, kR8G8_unorm_SkColorType, kUnpremul_SkAlphaType), u, (size_t)u_stride);
+  } else {
+    planes[1] = SkPixmap(SkImageInfo::Make(chromaW, chromaH, kGray_8_SkColorType, kUnpremul_SkAlphaType), u, (size_t)u_stride);
+    planes[2] = SkPixmap(SkImageInfo::Make(chromaW, chromaH, kGray_8_SkColorType, kUnpremul_SkAlphaType), v, (size_t)v_stride);
+  }
+  SkYUVAPixmaps pixmaps = SkYUVAPixmaps::FromExternalPixmaps(info, planes);
+  if (!pixmaps.isValid()) {
+    g_gl_error = "the planes do not describe a YUV image Skia accepts";
+    return nullptr;
+  }
+  sk_sp<SkImage> image = SkImages::TextureFromYUVAPixmaps(c->direct, pixmaps, skgpu::Mipmapped::kNo, false, nullptr);
+  if (!image) {
+    g_gl_error = "SkImages::TextureFromYUVAPixmaps refused the planes";
     return nullptr;
   }
   auto* out = new goskia_image();

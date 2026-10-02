@@ -197,6 +197,17 @@ void goskia_image_delete(goskia_image* img);
 // without a readback. The texture must outlive the image; the image is the
 // caller's to delete like any other.
 goskia_image* goskia_image_from_gl_texture(goskia_gl_context* c, unsigned int texture, int width, int height);
+// An image on the GPU built from a decoded video frame's planes as the decoder
+// laid them out — Y and interleaved UV (nv12 != 0) or Y, U and V (nv12 == 0),
+// chroma at half resolution in both directions — converted to RGB in the
+// sampler rather than on the CPU. The planes are copied: they are the
+// caller's again when this returns. color_space is a SkYUVColorSpace value
+// (goskia.YUV601Full and the others mirror it). The context must be current.
+goskia_image* goskia_image_from_yuv_planes(goskia_gl_context* c, int width, int height,
+                                           int nv12, int color_space,
+                                           const void* y, int y_stride,
+                                           const void* u, int u_stride,
+                                           const void* v, int v_stride);
 
 // goskia_image_scale_pixels resizes RGBA8888 pixels with Skia's own sampler —
 // bilinear with nearest-mip, the kernel Chromium paints CSS images with at
