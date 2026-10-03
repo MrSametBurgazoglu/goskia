@@ -1,4 +1,5 @@
 #include "include/core/SkSurface.h"
+#include "include/core/SkSurfaceProps.h"
 #include "include/core/SkColorSpace.h"
 #include "modules/skcms/skcms.h"
 #include <cmath>
@@ -50,9 +51,30 @@ struct goskia_paint   { SkPaint    paint;   };  // value type; heap-alloc for a 
 struct goskia_path    { SkPathBuilder builder; };  // m150: builders produce immutable SkPaths
 struct goskia_image_filter { sk_sp<SkImageFilter> filter; };
 
+// The text contrast and gamma every surface is made with: Chromium's on Linux,
+// where its Skia is built with SK_GAMMA_EXPONENT=1.2 and SK_GAMMA_CONTRAST=0.2.
+// Skia's own defaults are a contrast of 0.5 and the sRGB curve, under which
+// light text on a dark ground came out about a quarter heavier than
+// Chromium's and dark text on a light one a fifth lighter: measured over
+// Roboto at 11-24px, the glyph ink was 1.15-1.28x and 0.80-0.89x Chromium's,
+// and within 3% at these values for every colour pair. A layer or an
+// offscreen surface made from a canvas inherits its surface's props, so the
+// surfaces made here are the whole of it.
+static constexpr float kGoskiaTextContrast = 0.2f;
+static constexpr float kGoskiaTextGamma = 1.2f;
+
+SkSurfaceProps goskia_surface_props(uint32_t flags) {
+  return SkSurfaceProps(flags, kUnknown_SkPixelGeometry, kGoskiaTextContrast, kGoskiaTextGamma);
+}
+
+static const SkSurfaceProps* goskia_raster_props() {
+  static const SkSurfaceProps props = goskia_surface_props(0);
+  return &props;
+}
+
 extern "C" goskia_surface* goskia_surface_new_raster(int width, int height) {
   auto info = SkImageInfo::MakeN32Premul(width, height);
-  auto surf = SkSurfaces::Raster(info, 0, nullptr);
+  auto surf = SkSurfaces::Raster(info, 0, goskia_raster_props());
   if (!surf) return nullptr;
   return new goskia_surface{surf.release()};
 }
@@ -86,7 +108,7 @@ static int color_space_of(const sk_sp<SkColorSpace>& cs) {
 
 extern "C" goskia_surface* goskia_surface_new_raster_tagged(int width, int height, int color_space) {
   auto info = SkImageInfo::MakeN32Premul(width, height, goskia_color_space_for(color_space));
-  auto surf = SkSurfaces::Raster(info, 0, nullptr);
+  auto surf = SkSurfaces::Raster(info, 0, goskia_raster_props());
   if (!surf) return nullptr;
   return new goskia_surface{surf.release()};
 }
@@ -679,7 +701,7 @@ extern "C" int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowByte
                                        const float* xy, int count) {
   if (!dst || !tf || !tf->tf || !glyphs || !xy || count <= 0 || size <= 0) return 0;
   auto dstInfo = SkImageInfo::Make(dw, dh, kRGBA_8888_SkColorType, kPremul_SkAlphaType);
-  auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes);
+  auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes, goskia_raster_props());
   if (!surface) return 0;
   SkFont font(tf->tf, size);
   font.setEdging(SkFont::Edging::kAntiAlias);
@@ -711,7 +733,7 @@ extern "C" int goskia_image_draw_rect_rgba(const void* src, int sw, int sh, int 
   auto image = SkImages::RasterFromPixmap(srcPixmap, nullptr, nullptr);
   if (!image) return 0;
   auto dstInfo = SkImageInfo::Make(dw, dh, kRGBA_8888_SkColorType, at);
-  auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes);
+  auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes, goskia_raster_props());
   if (!surface) return 0;
   SkSamplingOptions sampling(SkFilterMode::kLinear, SkMipmapMode::kNearest);
   surface->getCanvas()->drawImageRect(image,

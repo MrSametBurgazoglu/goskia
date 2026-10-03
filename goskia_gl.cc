@@ -44,12 +44,15 @@
 // detail of two translation units that both hold SkSurface pointers.
 struct goskia_surface { SkSurface* surface; };
 
+SkSurfaceProps goskia_surface_props(uint32_t flags);
+
 // The surface properties every GL surface is made with. See the options in
 // goskia_gl_context_new: the flag is what lets fMinDistanceFieldFontSize keep
-// distance-field text out of the mask range.
+// distance-field text out of the mask range. Text contrast and gamma are
+// goskia_surface_props', the same as a raster surface's.
 static const SkSurfaceProps* goskia_gl_surface_props() {
-  static const SkSurfaceProps props(SkSurfaceProps::kUseDeviceIndependentFonts_Flag,
-                                    kUnknown_SkPixelGeometry);
+  static const SkSurfaceProps props =
+      goskia_surface_props(SkSurfaceProps::kUseDeviceIndependentFonts_Flag);
   return &props;
 }
 
