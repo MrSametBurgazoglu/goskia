@@ -46,6 +46,30 @@ func (t *Typeface) Delete() {
 	runtime.SetFinalizer(t, nil)
 }
 
+// TextHinting is the outline hinting glyph runs are drawn with: Skia's
+// SkFontHinting.
+type TextHinting int
+
+const (
+	// HintingNone draws outlines as designed, the default: Chromium with
+	// --font-render-hinting=none.
+	HintingNone TextHinting = iota
+	// HintingSlight fits outlines to the pixel grid vertically only, as
+	// FreeType's light target does: Chromium on Linux under fontconfig's
+	// hintslight, its default there.
+	HintingSlight
+	// HintingNormal and HintingFull are Skia's two stronger levels.
+	HintingNormal
+	HintingFull
+)
+
+// SetTextHinting sets the hinting every glyph run drawn after it uses, in
+// every canvas and buffer of the process. Positions stay subpixel whatever
+// the hinting.
+func SetTextHinting(hinting TextHinting) {
+	C.goskia_set_text_hinting(C.int(hinting))
+}
+
 // DrawGlyphs draws positioned glyphs into a premultiplied RGBA buffer,
 // antialiased, unhinted, subpixel-positioned — the way Chromium headless
 // draws text. positions holds x,y pairs (baseline origin, pixels), one per

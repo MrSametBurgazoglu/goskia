@@ -249,6 +249,11 @@ void goskia_canvas_draw_glyphs(goskia_canvas* c, goskia_typeface* tf, float size
 int goskia_typeface_glyph_bounds(goskia_typeface* tf, float size, int embolden,
                                  const uint16_t* glyphs, const float* xy, int count, float* out);
 
+// goskia_set_text_hinting sets the SkFontHinting (0 none, 1 slight, 2 normal,
+// 3 full) every later glyph run is drawn with, process-wide. The default is
+// none; an out-of-range value is ignored.
+void goskia_set_text_hinting(int hinting);
+
 // goskia_draw_glyphs_rgba draws `count` glyphs of a typeface at the given
 // positions (x,y pairs, baseline origin, in pixels) into a premultiplied
 // RGBA8888 buffer, antialiased, unhinted, subpixel-positioned — the way

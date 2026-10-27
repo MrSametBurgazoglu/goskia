@@ -2,6 +2,7 @@
 #include "include/core/SkSurfaceProps.h"
 #include "include/core/SkColorSpace.h"
 #include "modules/skcms/skcms.h"
+#include <atomic>
 #include <cmath>
 #include <vector>
 #include "include/core/SkPicture.h"
@@ -648,10 +649,21 @@ extern "C" goskia_image* goskia_surface_snapshot(goskia_surface* s) {
   return new goskia_image{std::move(image)};
 }
 
+// The hinting every glyph run is drawn with (goskia_set_text_hinting):
+// none by default, the way Chromium draws with --font-render-hinting=none.
+static std::atomic<int> gTextHinting{(int)SkFontHinting::kNone};
+
+extern "C" void goskia_set_text_hinting(int hinting) {
+  if (hinting < (int)SkFontHinting::kNone || hinting > (int)SkFontHinting::kFull) return;
+  gTextHinting.store(hinting);
+}
+
+static SkFontHinting goskia_text_hinting() { return (SkFontHinting)gTextHinting.load(); }
+
 static SkFont goskia_text_font(goskia_typeface* tf, float size, int embolden) {
   SkFont font(tf->tf, size);
   font.setEdging(SkFont::Edging::kAntiAlias);
-  font.setHinting(SkFontHinting::kNone);
+  font.setHinting(goskia_text_hinting());
   font.setSubpixel(true);
   font.setEmbolden(embolden != 0);
   return font;
@@ -705,7 +717,7 @@ extern "C" int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowByte
   if (!surface) return 0;
   SkFont font(tf->tf, size);
   font.setEdging(SkFont::Edging::kAntiAlias);
-  font.setHinting(SkFontHinting::kNone);
+  font.setHinting(goskia_text_hinting());
   font.setSubpixel(true);
   font.setEmbolden(embolden != 0);
   SkTextBlobBuilder builder;
