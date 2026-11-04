@@ -660,9 +660,17 @@ extern "C" void goskia_set_text_hinting(int hinting) {
 
 static SkFontHinting goskia_text_hinting() { return (SkFontHinting)gTextHinting.load(); }
 
+static std::atomic<bool> gTextAliased{false};
+
+extern "C" void goskia_set_text_aliased(int aliased) { gTextAliased.store(aliased != 0); }
+
+static SkFont::Edging goskia_text_edging() {
+  return gTextAliased.load() ? SkFont::Edging::kAlias : SkFont::Edging::kAntiAlias;
+}
+
 static SkFont goskia_text_font(goskia_typeface* tf, float size, int embolden) {
   SkFont font(tf->tf, size);
-  font.setEdging(SkFont::Edging::kAntiAlias);
+  font.setEdging(goskia_text_edging());
   font.setHinting(goskia_text_hinting());
   font.setSubpixel(true);
   font.setEmbolden(embolden != 0);
@@ -716,7 +724,7 @@ extern "C" int goskia_draw_glyphs_rgba(void* dst, int dw, int dh, int dstRowByte
   auto surface = SkSurfaces::WrapPixels(dstInfo, dst, (size_t)dstRowBytes, goskia_raster_props());
   if (!surface) return 0;
   SkFont font(tf->tf, size);
-  font.setEdging(SkFont::Edging::kAntiAlias);
+  font.setEdging(goskia_text_edging());
   font.setHinting(goskia_text_hinting());
   font.setSubpixel(true);
   font.setEmbolden(embolden != 0);

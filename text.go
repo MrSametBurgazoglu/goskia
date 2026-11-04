@@ -70,6 +70,18 @@ func SetTextHinting(hinting TextHinting) {
 	C.goskia_set_text_hinting(C.int(hinting))
 }
 
+// SetTextAliased turns coverage off for every glyph run drawn after it, in
+// every canvas and buffer of the process: Skia's kAlias edging, which is what
+// Blink's NoFontAntialiasing runtime feature sets and what WPT's Chrome runs
+// with. Positions stay subpixel.
+func SetTextAliased(aliased bool) {
+	v := C.int(0)
+	if aliased {
+		v = 1
+	}
+	C.goskia_set_text_aliased(v)
+}
+
 // DrawGlyphs draws positioned glyphs into a premultiplied RGBA buffer,
 // antialiased, unhinted, subpixel-positioned — the way Chromium headless
 // draws text. positions holds x,y pairs (baseline origin, pixels), one per

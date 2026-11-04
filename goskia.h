@@ -254,6 +254,10 @@ int goskia_typeface_glyph_bounds(goskia_typeface* tf, float size, int embolden,
 // none; an out-of-range value is ignored.
 void goskia_set_text_hinting(int hinting);
 
+// goskia_set_text_aliased makes every glyph run drawn after it bilevel when
+// non-zero: Blink's NoFontAntialiasing runtime feature.
+void goskia_set_text_aliased(int aliased);
+
 // goskia_draw_glyphs_rgba draws `count` glyphs of a typeface at the given
 // positions (x,y pairs, baseline origin, in pixels) into a premultiplied
 // RGBA8888 buffer, antialiased, unhinted, subpixel-positioned — the way
