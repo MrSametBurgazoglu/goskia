@@ -39,6 +39,14 @@ func CropFilter(l, t, r, b float32, input *ImageFilter) *ImageFilter {
 	return wrapFilter(C.goskia_image_filter_crop(C.float(l), C.float(t), C.float(r), C.float(b), inputPtr(input)))
 }
 
+// CropFilterMirrored clips its input to a rectangle and repeats it outside as
+// its mirror image, which is what a backdrop blur samples past the box's edge.
+func CropFilterMirrored(l, t, r, b float32, input *ImageFilter) *ImageFilter {
+	// SkTileMode: clamp, repeat, mirror, decal.
+	const mirror = 2
+	return wrapFilter(C.goskia_image_filter_crop_tiled(C.float(l), C.float(t), C.float(r), C.float(b), C.int(mirror), inputPtr(input)))
+}
+
 // BlendFilter composites foreground over background with a blend mode:
 // feBlend, and feComposite's Porter-Duff operators.
 func BlendFilter(mode BlendMode, background, foreground *ImageFilter) *ImageFilter {

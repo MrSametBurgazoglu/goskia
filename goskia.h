@@ -331,6 +331,8 @@ goskia_image_filter* goskia_image_filter_luma(goskia_image_filter* input);
 goskia_image_filter* goskia_image_filter_offset(float dx, float dy, goskia_image_filter* input);
 goskia_image_filter* goskia_image_filter_crop(float l, float t, float r, float b,
                                               goskia_image_filter* input);
+goskia_image_filter* goskia_image_filter_crop_tiled(float l, float t, float r, float b, int tile,
+                                                    goskia_image_filter* input);
 goskia_image_filter* goskia_image_filter_blend(int mode, goskia_image_filter* background,
                                                goskia_image_filter* foreground);
 goskia_image_filter* goskia_image_filter_arithmetic(float k1, float k2, float k3, float k4,

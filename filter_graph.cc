@@ -35,6 +35,14 @@ extern "C" goskia_image_filter* goskia_image_filter_crop(float l, float t, float
   return wrap(SkImageFilters::Crop(SkRect::MakeLTRB(l, t, r, b), in(input)));
 }
 
+extern "C" goskia_image_filter* goskia_image_filter_crop_tiled(float l, float t, float r, float b, int tile,
+                                                               goskia_image_filter* input) {
+  if (tile < 0 || tile > (int)SkTileMode::kLastTileMode) {
+    tile = (int)SkTileMode::kDecal;
+  }
+  return wrap(SkImageFilters::Crop(SkRect::MakeLTRB(l, t, r, b), (SkTileMode)tile, in(input)));
+}
+
 extern "C" goskia_image_filter* goskia_image_filter_blend(int mode, goskia_image_filter* background,
                                                           goskia_image_filter* foreground) {
   if (mode < 0 || mode > (int)SkBlendMode::kLastMode) return nullptr;
