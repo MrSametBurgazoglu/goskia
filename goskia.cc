@@ -399,6 +399,15 @@ extern "C" int goskia_canvas_save_layer_alpha(goskia_canvas* c, float l, float t
                                               float r, float b, uint8_t alpha) {
   if (!c || !c->canvas) return 0;
   SkRect bounds = SkRect::MakeLTRB(l, t, r, b);
+  // On a raster canvas a layer restored at a paint alpha goes through the
+  // legacy 8-bit sprite blend, which is a count off the exact result. A colour
+  // filter takes the raster pipeline.
+  if (alpha != 255 && !c->canvas->recordingContext()) {
+    float m[20] = {1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, alpha / 255.0f, 0};
+    SkPaint paint;
+    paint.setColorFilter(SkColorFilters::Matrix(m));
+    return c->canvas->saveLayer(&bounds, &paint);
+  }
   return c->canvas->saveLayerAlpha(&bounds, alpha);
 }
 
