@@ -164,7 +164,16 @@ extern "C" void goskia_canvas_draw_rrect(goskia_canvas* c, float l, float t,
 extern "C" void goskia_canvas_draw_path(goskia_canvas* c, goskia_path* path,
                                         goskia_paint* p) {
   if (!c || !c->canvas || !path || !p) return;
-  c->canvas->drawPath(path->builder.snapshot(), p->paint);
+  SkPath snapshot = path->builder.snapshot();
+  // A rectangle on a raster canvas is drawn as one, as Blink draws an SVG <rect>:
+  // the path scan rounds a nearly whole edge's coverage a count lower than the
+  // rectangle scan does (css-transforms/scale/svg-scale-007).
+  SkRect rect;
+  if (!c->canvas->recordingContext() && snapshot.isRect(&rect)) {
+    c->canvas->drawRect(rect, p->paint);
+    return;
+  }
+  c->canvas->drawPath(snapshot, p->paint);
 }
 
 extern "C" goskia_paint* goskia_paint_new(void) {
@@ -433,11 +442,27 @@ extern "C" void goskia_canvas_translate(goskia_canvas* c, float dx, float dy) {
   c->canvas->translate(dx, dy);
 }
 
+// snapRasterLinear rounds the linear part of a matrix on a raster canvas to
+// 1/65536ths, and snapRasterShift its translation to 1/1024ths: two transforms that come to the same one by
+// different arithmetic -- rotate: against a matrix -- then scan the same, and a
+// rotation far below a pixel's reach stays axis-aligned, which a raster scan
+// cannot tell apart from one a compositor would have drawn straight
+// (css-transforms/animation/rotate-transform-equivalent,
+// css-masking/mask-svg-content/mask-with-rotation).
+static float snapRasterLinear(float v) { return std::round(v * 65536.0f) / 65536.0f; }
+static float snapRasterShift(float v) { return std::round(v * 1024.0f) / 1024.0f; }
+
 extern "C" void goskia_canvas_concat(goskia_canvas* c, const float* m) {
   if (!c || !c->canvas || !m) return;
   // SkMatrix::MakeAll takes the nine members of a 3x3; an affine transform
   // fixes the last row at [0 0 1], so the caller passes six and this fills in
   // the perspective row. CSS 2D transforms are always affine.
+  if (!c->canvas->recordingContext()) {
+    c->canvas->concat(SkMatrix::MakeAll(snapRasterLinear(m[0]), snapRasterLinear(m[1]), snapRasterShift(m[2]),
+                                        snapRasterLinear(m[3]), snapRasterLinear(m[4]), snapRasterShift(m[5]),
+                                        0.0f, 0.0f, 1.0f));
+    return;
+  }
   c->canvas->concat(SkMatrix::MakeAll(m[0], m[1], m[2],
                                       m[3], m[4], m[5],
                                       0.0f, 0.0f, 1.0f));
@@ -447,6 +472,12 @@ extern "C" void goskia_canvas_concat9(goskia_canvas* c, const float* m) {
   if (!c || !c->canvas || !m) return;
   // The full nine members of a 3x3, perspective row included — what a CSS 3D
   // transform flattens to. Row-major, as SkMatrix::MakeAll takes them.
+  if (!c->canvas->recordingContext() && m[6] == 0 && m[7] == 0 && m[8] == 1) {
+    c->canvas->concat(SkMatrix::MakeAll(snapRasterLinear(m[0]), snapRasterLinear(m[1]), snapRasterShift(m[2]),
+                                        snapRasterLinear(m[3]), snapRasterLinear(m[4]), snapRasterShift(m[5]),
+                                        0.0f, 0.0f, 1.0f));
+    return;
+  }
   c->canvas->concat(SkMatrix::MakeAll(m[0], m[1], m[2],
                                       m[3], m[4], m[5],
                                       m[6], m[7], m[8]));
