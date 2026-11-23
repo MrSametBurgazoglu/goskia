@@ -1,7 +1,7 @@
 package goskia
 
 /*
-#cgo CXXFLAGS: -std=c++20 -I${SRCDIR}/deps
+#cgo CXXFLAGS: -std=c++20 -fno-rtti -I${SRCDIR}/deps
 #cgo pkg-config: egl gl
 #cgo LDFLAGS: -L${SRCDIR}/deps/linux_amd64 -lskia -lfreetype -lfontconfig -lstdc++ -lm
 #include "goskia.h"

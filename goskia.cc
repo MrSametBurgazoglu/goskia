@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <vector>
+#include "include/core/SkDrawable.h"
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkImageInfo.h"
@@ -617,6 +618,53 @@ extern "C" goskia_picture* goskia_recorder_finish(goskia_recorder* r) {
   auto* p = new goskia_picture();
   p->picture = std::move(picture);
   return p;
+}
+
+// Live drawables; see goskia.h.
+struct goskia_drawable { sk_sp<SkDrawable> drawable; };
+
+extern "C" void goskiaDrawableDraw(uintptr_t id, goskia_canvas* canvas);
+
+namespace {
+class CallbackDrawable final : public SkDrawable {
+ public:
+  CallbackDrawable(uintptr_t id, const SkRect& bounds) : id_(id), bounds_(bounds) {}
+
+ protected:
+  SkRect onGetBounds() override { return bounds_; }
+  void onDraw(SkCanvas* canvas) override {
+    goskia_canvas view;
+    view.canvas = canvas;
+    goskiaDrawableDraw(id_, &view);
+  }
+
+ private:
+  uintptr_t id_;
+  SkRect bounds_;
+};
+}  // namespace
+
+extern "C" goskia_drawable* goskia_drawable_new_callback(uintptr_t id, float l, float t, float r, float b) {
+  auto* d = new goskia_drawable();
+  d->drawable = sk_make_sp<CallbackDrawable>(id, SkRect::MakeLTRB(l, t, r, b));
+  return d;
+}
+
+extern "C" goskia_drawable* goskia_recorder_finish_drawable(goskia_recorder* r) {
+  if (!r) return nullptr;
+  sk_sp<SkDrawable> drawable = r->recorder.finishRecordingAsDrawable();
+  delete r;
+  if (!drawable) return nullptr;
+  auto* d = new goskia_drawable();
+  d->drawable = std::move(drawable);
+  return d;
+}
+
+extern "C" void goskia_drawable_delete(goskia_drawable* d) { delete d; }
+
+extern "C" void goskia_canvas_draw_drawable(goskia_canvas* c, goskia_drawable* d) {
+  if (!c || !c->canvas || !d || !d->drawable) return;
+  c->canvas->drawDrawable(d->drawable.get());
 }
 
 extern "C" void goskia_recorder_delete(goskia_recorder* r) { delete r; }

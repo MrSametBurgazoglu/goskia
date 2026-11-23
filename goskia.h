@@ -406,6 +406,19 @@ typedef struct goskia_shader goskia_shader;
 // An image as a shader, tiled per axis; see Image.Shader.
 goskia_shader* goskia_image_shader(goskia_image* img, int tileX, int tileY,
                                    int nearest, const float* lm);
+// Live drawables. A recording finished as a picture is fixed: every call it
+// holds is replayed as it was made. Finished as a drawable it may hold
+// callback drawables, and each replay calls back for those where they were
+// recorded, under the matrix, the clip and the layers in force there -- the
+// part of a recording that is drawn afresh each time, with everything round
+// it replayed. goskiaDrawableDraw is the Go function a callback drawable
+// calls (drawable.go); the canvas it is handed is valid for the call only.
+typedef struct goskia_drawable goskia_drawable;
+goskia_drawable* goskia_drawable_new_callback(uintptr_t id, float l, float t, float r, float b);
+goskia_drawable* goskia_recorder_finish_drawable(goskia_recorder* r);
+void             goskia_drawable_delete(goskia_drawable* d);
+void             goskia_canvas_draw_drawable(goskia_canvas* c, goskia_drawable* d);
+
 // A repeating shader over a picture's tile rectangle; see Picture.Shader.
 goskia_shader* goskia_shader_new_picture(goskia_picture* p,
                                          float tl, float tt, float tr, float tb,
