@@ -129,6 +129,13 @@ func (c *GLContext) Release() {
 	}
 	c.bind.depth--
 	if c.bind.depth > 0 {
+		// Still bound for the outer Acquire, but this Release's own thread
+		// lock goes: every Acquire locks, nested or not, so every Release
+		// unlocks. Returning before the unlock left the goroutine locked one
+		// level deeper per nested pair, a goroutine that ended so locked took
+		// its OS thread with it, and a tab whose every call is a goroutine of
+		// its own made and retired threads by the thousand.
+		runtime.UnlockOSThread()
 		return
 	}
 	// Unbound before the lock goes, for the same reason Acquire binds under

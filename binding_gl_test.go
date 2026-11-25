@@ -1,9 +1,12 @@
 package goskia
 
 import (
+	"fmt"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -248,5 +251,57 @@ func TestAcquireWaitsForAnotherThreadsRelease(t *testing.T) {
 	}
 	if r.duringTail {
 		t.Fatal("Acquire bound the context while its holder was still flushing and unbinding it")
+	}
+}
+
+// A nested Acquire and Release leave the goroutine as unlocked as they found
+// it. Each Acquire locks the OS thread and the nested Release returned before
+// its unlock, so a goroutine that bound twice ended still locked, and Go
+// retired its thread: the thread is gone from the task list afterwards. (The
+// main thread is never retired, only parked, so a goroutine that ran there
+// proves nothing and another is tried.)
+func TestNestedBindingLeavesTheThreadUnlocked(t *testing.T) {
+	context := testContext(t)
+	// This goroutine keeps its thread, so the ones below run on others.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	checked := 0
+	for attempt := 0; attempt < 8 && checked < 3; attempt++ {
+		tids := make(chan int, 1)
+		go func() {
+			if !context.Acquire() {
+				tids <- -1
+				return
+			}
+			if !context.Acquire() {
+				context.Release()
+				tids <- -1
+				return
+			}
+			context.Release()
+			context.Release()
+			tids <- syscall.Gettid()
+		}()
+		tid := <-tids
+		if tid < 0 {
+			t.Fatal("Acquire failed")
+		}
+		if tid == os.Getpid() {
+			continue
+		}
+		checked++
+		// A retired thread is gone a moment after its goroutine; a parked one
+		// stays.
+		task := fmt.Sprintf("/proc/self/task/%d", tid)
+		deadline := time.Now().Add(300 * time.Millisecond)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(task); err != nil {
+				t.Fatalf("thread %d was retired with its goroutine: the nested Release left it locked", tid)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if checked == 0 {
+		t.Skip("every goroutine ran on the main thread")
 	}
 }
