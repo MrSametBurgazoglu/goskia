@@ -229,6 +229,9 @@ int goskia_image_scale_pixels(const void* src, int sw, int sh, int srcRowBytes,
 // glyph rasterisation — the coverage Chromium composites.
 typedef struct goskia_typeface goskia_typeface;
 goskia_typeface* goskia_typeface_new_from_data(const void* data, size_t len, float wght);
+// The same over bytes the caller keeps mapped and unchanged for the life of
+// the process: nothing is copied.
+goskia_typeface* goskia_typeface_new_from_borrowed_data(const void* data, size_t len, float wght);
 void goskia_typeface_delete(goskia_typeface* t);
 
 // goskia_surface_snapshot is the surface's current pixels as an image, without

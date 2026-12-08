@@ -37,6 +37,23 @@ func NewColorFace(data []byte) *ColorFace {
 	return f
 }
 
+// NewColorFaceFromBorrowedData is NewColorFace without the copy: the face
+// reads the bytes where they lie. They have to stay there, unchanged, for the
+// life of the process, and be memory the Go collector does not own -- a
+// mapped font file.
+func NewColorFaceFromBorrowedData(data []byte) *ColorFace {
+	if len(data) == 0 {
+		return nil
+	}
+	ptr := C.goskia_colorface_new_borrowed(unsafe.Pointer(&data[0]), C.size_t(len(data)))
+	if ptr == nil {
+		return nil
+	}
+	f := &ColorFace{ptr: ptr}
+	runtime.SetFinalizer(f, (*ColorFace).Delete)
+	return f
+}
+
 // Delete frees the face. Safe to call twice.
 func (f *ColorFace) Delete() {
 	if f == nil || f.ptr == nil {

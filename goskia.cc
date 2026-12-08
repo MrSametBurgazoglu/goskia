@@ -712,9 +712,21 @@ static SkFontMgr* goskia_font_mgr() {
   return mgr.get();
 }
 
+static goskia_typeface* goskia_typeface_from_skdata(sk_sp<SkData> skdata, float wght);
+
 extern "C" goskia_typeface* goskia_typeface_new_from_data(const void* data, size_t len, float wght) {
   if (!data || len == 0) return nullptr;
-  auto skdata = SkData::MakeWithCopy(data, len);
+  return goskia_typeface_from_skdata(SkData::MakeWithCopy(data, len), wght);
+}
+
+// The bytes are read where they lie, for as long as the typeface or anything
+// cloned from it is alive: the caller's to keep mapped and unchanged.
+extern "C" goskia_typeface* goskia_typeface_new_from_borrowed_data(const void* data, size_t len, float wght) {
+  if (!data || len == 0) return nullptr;
+  return goskia_typeface_from_skdata(SkData::MakeWithoutCopy(data, len), wght);
+}
+
+static goskia_typeface* goskia_typeface_from_skdata(sk_sp<SkData> skdata, float wght) {
   auto tf = goskia_font_mgr()->makeFromData(skdata, 0);
   if (!tf) return nullptr;
   if (wght > 0) {

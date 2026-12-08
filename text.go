@@ -34,6 +34,26 @@ func NewTypefaceFromData(data []byte, wght float64) *Typeface {
 	return t
 }
 
+// NewTypefaceFromBorrowedData is NewTypefaceFromData without the copy: the
+// typeface reads the bytes where they lie. They have to stay there, unchanged,
+// for the life of the process, and be memory the Go collector does not own --
+// a mapped font file. A face of a 30 MB collection is otherwise 30 MB of
+// heap for each weight it is asked for, and every page of the file read to
+// make the copy.
+func NewTypefaceFromBorrowedData(data []byte, wght float64) *Typeface {
+	if len(data) == 0 {
+		return nil
+	}
+	ptr := C.goskia_typeface_new_from_borrowed_data(unsafe.Pointer(&data[0]),
+		C.size_t(len(data)), C.float(wght))
+	if ptr == nil {
+		return nil
+	}
+	t := &Typeface{ptr: ptr}
+	runtime.SetFinalizer(t, (*Typeface).Delete)
+	return t
+}
+
 // Delete releases the typeface now rather than at the collector's leisure.
 // A finalizer alone left a document's webfaces resident long after the page
 // was gone. Idempotent; a deleted typeface draws nothing.

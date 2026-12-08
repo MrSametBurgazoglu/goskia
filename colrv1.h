@@ -13,6 +13,8 @@ extern "C" {
 // Skia's COLRv1 painter (colrv1.cc).
 typedef struct goskia_colorface goskia_colorface;
 goskia_colorface* goskia_colorface_new(const void* data, size_t len);
+// The same over bytes the caller keeps mapped and unchanged: nothing is copied.
+goskia_colorface* goskia_colorface_new_borrowed(const void* data, size_t len);
 void goskia_colorface_delete(goskia_colorface* cf);
 int goskia_colorface_has_glyph(goskia_colorface* cf, uint16_t gid);
 int goskia_colorface_glyph_bounds(goskia_colorface* cf, float size, uint16_t gid, float* ltrb);

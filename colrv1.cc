@@ -1236,7 +1236,7 @@ std::mutex& goskia_colr_mutex() {
 }  // namespace
 
 struct goskia_colorface {
-  std::vector<uint8_t> data;  // FT_New_Memory_Face borrows the bytes
+  std::vector<uint8_t> data;  // FT_New_Memory_Face borrows the bytes; empty when the caller's are borrowed
   FT_Face face = nullptr;
   std::vector<SkColor> palette;
 };
@@ -1245,14 +1245,30 @@ extern "C" {
 
 // goskia_colorface_new loads bytes as a COLRv1 face. nullptr when the bytes do
 // not parse or the face has no COLRv1 glyphs at all.
+static goskia_colorface* goskia_colorface_make(const void* data, size_t len, bool borrowed);
+
 goskia_colorface* goskia_colorface_new(const void* data, size_t len) {
+  return goskia_colorface_make(data, len, false);
+}
+
+// The bytes are read where they lie for the life of the face: the caller's
+// to keep mapped and unchanged.
+goskia_colorface* goskia_colorface_new_borrowed(const void* data, size_t len) {
+  return goskia_colorface_make(data, len, true);
+}
+
+static goskia_colorface* goskia_colorface_make(const void* data, size_t len, bool borrowed) {
   if (!data || len == 0) return nullptr;
   std::lock_guard<std::mutex> lock(goskia_colr_mutex());
   FT_Library lib = goskia_ft_library();
   if (!lib) return nullptr;
   auto* cf = new goskia_colorface;
-  cf->data.assign((const uint8_t*)data, (const uint8_t*)data + len);
-  if (FT_New_Memory_Face(lib, cf->data.data(), (FT_Long)cf->data.size(), 0, &cf->face) != 0) {
+  const uint8_t* bytes = (const uint8_t*)data;
+  if (!borrowed) {
+    cf->data.assign(bytes, bytes + len);
+    bytes = cf->data.data();
+  }
+  if (FT_New_Memory_Face(lib, bytes, (FT_Long)len, 0, &cf->face) != 0) {
     delete cf;
     return nullptr;
   }
