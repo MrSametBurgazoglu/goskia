@@ -137,6 +137,27 @@ extern "C" int goskia_icc_to_srgb(const void* icc, int iccLen, const void* src, 
                          (size_t)npixels) ? 1 : -1;
 }
 
+// Display P3 as skcms writes it for Skia: sRGB's tone curve over the P3
+// primaries (SkNamedGamut::kDisplayP3, D50-adapted), as SkColorSpace's
+// toProfile gives for MakeRGB(kSRGB, kDisplayP3).
+static const skcms_ICCProfile* goskia_display_p3_profile() {
+  static const skcms_ICCProfile profile = [] {
+    skcms_ICCProfile p = *skcms_sRGB_profile();
+    p.toXYZD50 = SkNamedGamut::kDisplayP3;
+    return p;
+  }();
+  return &profile;
+}
+
+extern "C" int goskia_icc_to_display_p3(const void* icc, int iccLen, const void* src, void* dst, int npixels) {
+  if (!icc || iccLen <= 0 || !src || !dst || npixels <= 0) return -1;
+  skcms_ICCProfile profile;
+  if (!skcms_Parse(icc, (size_t)iccLen, &profile)) return -1;
+  return skcms_Transform(src, skcms_PixelFormat_RGBA_8888, skcms_AlphaFormat_Unpremul, &profile,
+                         dst, skcms_PixelFormat_RGBA_8888, skcms_AlphaFormat_Unpremul, goskia_display_p3_profile(),
+                         (size_t)npixels) ? 1 : -1;
+}
+
 extern "C" void goskia_surface_delete(goskia_surface* s) {
   if (!s) return;
   if (s->surface) s->surface->unref();

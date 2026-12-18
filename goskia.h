@@ -55,6 +55,11 @@ int goskia_surface_read_pixels_rgba_premul_in(goskia_surface* s, void* dst, int 
 // colour space into sRGB (src -> dst, same length). Returns 1 converted, 0 the
 // profile is sRGB already (dst untouched), -1 unparseable.
 int goskia_icc_to_srgb(const void* icc, int iccLen, const void* src, void* dst, int npixels);
+// goskia_icc_to_srgb with Display P3 (sRGB tone curve, P3 primaries) as the
+// destination, so colours outside sRGB are kept. A profile's data is always
+// transformed, a P3 one included. Returns 1 converted, -1 unparseable or not
+// transformable. A CMYK profile reads each pixel as inverted (Adobe) CMYK.
+int goskia_icc_to_display_p3(const void* icc, int iccLen, const void* src, void* dst, int npixels);
 void goskia_surface_delete(goskia_surface* s);
 
 // Canvas is non-owning: the underlying SkCanvas lives as long as the surface.
