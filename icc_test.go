@@ -106,3 +106,28 @@ func TestICCToSRGBLeavesSRGBAlone(t *testing.T) {
 		t.Fatal("garbage parsed as a profile")
 	}
 }
+
+func TestICCToDisplayP3KeepsWideColour(t *testing.T) {
+	// Display P3's primaries (D50); a pure P3 red stays (255, 0, 0) where an
+	// sRGB destination would clamp it.
+	p3 := matrixTRCProfile([3]float64{0.5151, 0.2412, -0.0010}, [3]float64{0.2920, 0.6922, 0.0419}, [3]float64{0.1572, 0.0666, 0.7844})
+	src := []byte{255, 0, 0, 200}
+	dst := make([]byte, 4)
+	if got := ICCToDisplayP3(p3, src, dst); got != ICCConverted {
+		t.Fatalf("ICCToDisplayP3 = %d, want converted", got)
+	}
+	if dst[0] < 250 || dst[1] > 6 || dst[2] > 6 || dst[3] != 200 {
+		t.Fatalf("P3 red converted to %v, want about (255, 0, 0, 200)", dst)
+	}
+	// sRGB red, which in P3 is about (234, 51, 35).
+	srgb := matrixTRCProfile(srgbRed, srgbGreen, srgbBlue)
+	if got := ICCToDisplayP3(srgb, []byte{255, 0, 0, 255}, dst); got != ICCConverted {
+		t.Fatalf("ICCToDisplayP3 = %d, want converted", got)
+	}
+	if d := int(dst[0]) - 234; d > 3 || d < -3 || dst[1] < 45 || dst[1] > 57 || dst[2] < 29 || dst[2] > 41 {
+		t.Fatalf("sRGB red in P3 = %v, want about (234, 51, 35)", dst)
+	}
+	if ICCToDisplayP3([]byte("not a profile"), src, dst) != ICCUnparseable {
+		t.Fatal("garbage parsed as a profile")
+	}
+}
