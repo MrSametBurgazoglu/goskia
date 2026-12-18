@@ -141,9 +141,20 @@ extern "C" goskia_gl_context* goskia_gl_context_new() {
   // surface (goskia_gl_surface_props), and min = max = 256. A mask is taken
   // only below max, and SDF only at or above min, so neither ever reaches SDF;
   // masks stay masks to 256px and paths begin there, as on the raster canvas.
+  //
+  // Paths are kept off distance fields for the same reason. The small-path
+  // renderer otherwise draws a path from a field it rendered once at a
+  // canonical size and caches, so the same path drawn twice in one process
+  // came out a count apart on its edges depending on which draw made the
+  // field: a 500px glyph's "X" turned through four writing modes differed
+  // from the same glyphs in its reference by +-1 on ten edge pixels
+  // (css/css-inline/dominant-baseline/dominant-baseline-mixed-writing-modes-002).
+  // Coverage masks key on the transform, are exact, and are what the raster
+  // canvas draws.
   GrContextOptions options;
   options.fMinDistanceFieldFontSize = 256;
   options.fGlyphsAsPathsFontSize = 256;
+  options.fDisableDistanceFieldPaths = true;
   auto direct = GrDirectContexts::MakeGL(interface, options);
   if (!direct) {
     g_gl_error = "GrDirectContexts::MakeGL failed";
