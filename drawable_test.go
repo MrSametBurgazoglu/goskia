@@ -81,3 +81,47 @@ func TestARecordedDrawableCallsItsLivePartOnEachReplay(t *testing.T) {
 	recorded.Delete()
 	live.Delete()
 }
+
+// Played into a recording, a recorded drawable leaves its calls there and
+// its callback drawable is called at once: the picture is fixed, and needs
+// neither afterwards.
+func TestPlayDrawableCopiesARecordingIntoARecording(t *testing.T) {
+	inner := NewRecorder(32, 32)
+	red, green := NewPaint(), NewPaint()
+	defer red.Delete()
+	defer green.Delete()
+	red.SetColor(0xFFFF0000)
+	green.SetColor(0xFF00FF00)
+	calls := 0
+	live := NewCallbackDrawable(0, 0, 32, 32, func(c *Canvas) {
+		calls++
+		c.DrawRect(0, 0, 8, 8, green)
+	})
+	inner.Canvas().DrawRect(0, 0, 32, 32, red)
+	inner.Canvas().DrawDrawable(live)
+	recorded := inner.FinishDrawable()
+
+	outer := NewRecorder(32, 32)
+	outer.Canvas().PlayDrawable(recorded)
+	if calls != 1 {
+		t.Fatalf("the live part was called %d times while played", calls)
+	}
+	recorded.Delete()
+	live.Delete()
+	picture := outer.Finish()
+	defer picture.Delete()
+
+	s := NewRasterSurface(32, 32)
+	defer s.Delete()
+	s.Canvas().DrawPicture(picture, 0, 0)
+	if calls != 1 {
+		t.Errorf("drawing the picture called the live part")
+	}
+	pix := make([]byte, 32*32*4)
+	if !s.ReadPixelsRGBAInto(pix, 32*4) {
+		t.Fatal("read failed")
+	}
+	if in, out := pix[(4*32+4)*4+1], pix[(20*32+20)*4]; in != 255 || out != 255 {
+		t.Errorf("green %d in the live part, red %d outside it", in, out)
+	}
+}

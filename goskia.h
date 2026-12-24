@@ -427,6 +427,8 @@ goskia_drawable* goskia_drawable_new_callback(uintptr_t id, float l, float t, fl
 goskia_drawable* goskia_recorder_finish_drawable(goskia_recorder* r);
 void             goskia_drawable_delete(goskia_drawable* d);
 void             goskia_canvas_draw_drawable(goskia_canvas* c, goskia_drawable* d);
+// Draws d now: into a recording, call by call, where drawDrawable would keep d.
+void             goskia_canvas_play_drawable(goskia_canvas* c, goskia_drawable* d);
 
 // A repeating shader over a picture's tile rectangle; see Picture.Shader.
 goskia_shader* goskia_shader_new_picture(goskia_picture* p,

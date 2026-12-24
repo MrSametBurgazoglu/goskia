@@ -6,6 +6,7 @@
 #include <cmath>
 #include <vector>
 #include "include/core/SkDrawable.h"
+#include "include/utils/SkNWayCanvas.h"
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkImageInfo.h"
@@ -686,6 +687,32 @@ extern "C" void goskia_drawable_delete(goskia_drawable* d) { delete d; }
 extern "C" void goskia_canvas_draw_drawable(goskia_canvas* c, goskia_drawable* d) {
   if (!c || !c->canvas || !d || !d->drawable) return;
   c->canvas->drawDrawable(d->drawable.get());
+}
+
+namespace {
+// PlayCanvas hands every call on to target, and draws a drawable instead of
+// handing it on: a recording would keep it.
+class PlayCanvas final : public SkNWayCanvas {
+ public:
+  explicit PlayCanvas(SkCanvas* target)
+      : SkNWayCanvas(target->imageInfo().width(), target->imageInfo().height()) {
+    // The state target is in, before it is added and would be given it twice.
+    this->clipRect(SkRect::Make(target->getDeviceClipBounds()));
+    this->setMatrix(target->getLocalToDevice());
+    this->addCanvas(target);
+  }
+
+ protected:
+  void onDrawDrawable(SkDrawable* drawable, const SkMatrix* matrix) override {
+    drawable->draw(this, matrix);
+  }
+};
+}  // namespace
+
+extern "C" void goskia_canvas_play_drawable(goskia_canvas* c, goskia_drawable* d) {
+  if (!c || !c->canvas || !d || !d->drawable) return;
+  PlayCanvas play(c->canvas);
+  d->drawable->draw(&play);
 }
 
 extern "C" void goskia_recorder_delete(goskia_recorder* r) { delete r; }

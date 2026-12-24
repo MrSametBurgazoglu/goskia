@@ -76,6 +76,16 @@ func (c *Canvas) DrawDrawable(d *Drawable) {
 	C.goskia_canvas_draw_drawable(c.ptr, d.ptr)
 }
 
+// PlayDrawable is DrawDrawable that never keeps d: into a recording, the calls
+// d holds are recorded as they are made, and its callback drawables are called
+// now, with the recording's canvas.
+func (c *Canvas) PlayDrawable(d *Drawable) {
+	if c == nil || c.ptr == nil || d == nil || d.ptr == nil {
+		return
+	}
+	C.goskia_canvas_play_drawable(c.ptr, d.ptr)
+}
+
 // Delete frees the drawable. A recording keeps its own reference to each
 // callback drawable in it, so a callback's Go function has to outlive the
 // recording: delete the recording first.
