@@ -22,12 +22,16 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"debug/elf"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 // Pinned versions. Bump these together when upgrading Skia; record the new
@@ -45,9 +49,9 @@ const (
 	//
 	// It costs 20 MB against 15 and links against libEGL, libGL and libX11,
 	// which every build of this package now needs.
-	archiveKey      = "a25a0fdb7d90429aa2d1-x86_64-unknown-linux-gnu-egl-gl-jpegd-jpege-pdf-svg-textlayout-wayland-x11"
-	archiveSHA256   = "8bbae5ae75610f126bca4433c17de480856163ea6baba84cab120e697d6f8a93"
-	outDir          = "deps/linux_amd64"
+	archiveKey    = "a25a0fdb7d90429aa2d1-x86_64-unknown-linux-gnu-egl-gl-jpegd-jpege-pdf-svg-textlayout-wayland-x11"
+	archiveSHA256 = "8bbae5ae75610f126bca4433c17de480856163ea6baba84cab120e697d6f8a93"
+	outDir        = "deps/linux_amd64"
 )
 
 // wanted lists the archive members we keep. The archive root is
@@ -112,15 +116,27 @@ func main() {
 		// Strip the "skia-binaries/" prefix.
 		rel := filepath.Base(hdr.Name)
 		dst := filepath.Join(outDir, rel)
-		f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(hdr.Mode))
+		content, err := io.ReadAll(tr)
 		if err != nil {
-			die("open %s: %v", dst, err)
+			die("read %s: %v", hdr.Name, err)
 		}
-		if _, err := io.Copy(f, tr); err != nil {
-			f.Close()
-			die("write %s: %v", dst, err)
+		if rel == "libskia.a" {
+			n, err := dropEmptyLinkerOptions(content)
+			if err != nil {
+				die("%s: %v", hdr.Name, err)
+			}
+			fmt.Printf("  retyped %d empty linker-option sections\n", n)
 		}
-		f.Close()
+		// Written beside the target and renamed over it: other checkouts link
+		// this file through symlinks and must never see half of it. The name
+		// must not look like a library, or cmd/go would inspect a leftover.
+		tmp := dst + ".partial"
+		if err := os.WriteFile(tmp, content, os.FileMode(hdr.Mode)); err != nil {
+			die("write %s: %v", tmp, err)
+		}
+		if err := os.Rename(tmp, dst); err != nil {
+			die("rename %s: %v", tmp, err)
+		}
 		fmt.Printf("  extracted %s -> %s\n", hdr.Name, dst)
 		written++
 	}
@@ -128,4 +144,65 @@ func main() {
 		die("expected %d files, got %d (archive layout changed?)", len(wanted), written)
 	}
 	fmt.Printf("done: %d files in %s\n", written, outDir)
+}
+
+// Section types through which an ELF object can hand flags to the linker.
+const (
+	shtLLVMLinkerOptions      = 0x6fff4c01
+	shtLLVMDependentLibraries = 0x6fff4c04
+)
+
+// dropEmptyLinkerOptions rewrites, in place, the type of every empty
+// linker-option section in the archive ar to plain PROGBITS, and returns how
+// many it changed.
+//
+// Clang writes an empty .linker-options section into nearly every object of the
+// prebuilt. Newer Go toolchains (seen with 1.27.4) refuse to link a library
+// from a local -L directory when it has a section of that type, whatever its
+// size, so the archive as published does not build. An empty section carries no
+// option, so nothing is lost; one with content is an error here, because
+// hiding it would defeat the check it trips.
+func dropEmptyLinkerOptions(ar []byte) (int, error) {
+	const magic, hdrLen = "!<arch>\n", 60
+	if !bytes.HasPrefix(ar, []byte(magic)) {
+		return 0, fmt.Errorf("not an ar archive")
+	}
+	changed := 0
+	for off := len(magic); off < len(ar); {
+		if off+hdrLen > len(ar) {
+			return changed, fmt.Errorf("truncated member header at %d", off)
+		}
+		name := strings.TrimSpace(string(ar[off : off+16]))
+		size, err := strconv.Atoi(strings.TrimSpace(string(ar[off+48 : off+58])))
+		off += hdrLen
+		if err != nil || size < 0 || size > len(ar)-off {
+			return changed, fmt.Errorf("bad size for member %q", name)
+		}
+		obj := ar[off : off+size]
+		off += size + size&1
+		if !bytes.HasPrefix(obj, []byte(elf.ELFMAG)) {
+			continue // symbol index or long-name table
+		}
+		f, err := elf.NewFile(bytes.NewReader(obj))
+		if err != nil {
+			return changed, fmt.Errorf("member %q: %v", name, err)
+		}
+		if f.Class != elf.ELFCLASS64 || f.ByteOrder != binary.LittleEndian {
+			return changed, fmt.Errorf("member %q: not a 64-bit little-endian object", name)
+		}
+		// Elf64_Ehdr: e_shoff at 0x28, e_shentsize at 0x3a. Elf64_Shdr: sh_type at 4.
+		shoff := binary.LittleEndian.Uint64(obj[0x28:])
+		shentsize := uint64(binary.LittleEndian.Uint16(obj[0x3a:]))
+		for i, sec := range f.Sections {
+			if sec.Type != shtLLVMLinkerOptions && sec.Type != shtLLVMDependentLibraries {
+				continue
+			}
+			if sec.FileSize != 0 {
+				return changed, fmt.Errorf("member %q: section %s holds %d bytes of linker options", name, sec.Name, sec.FileSize)
+			}
+			binary.LittleEndian.PutUint32(obj[shoff+uint64(i)*shentsize+4:], uint32(elf.SHT_PROGBITS))
+			changed++
+		}
+	}
+	return changed, nil
 }

@@ -58,6 +58,12 @@ prebuilt, verifies its SHA-256, and extracts `libskia.a` + `LICENSE_SKIA` into
 the archive are dropped — goskia writes its own `extern "C"` trampolines over
 raw Skia C++.
 
+The script also changes one thing in the archive: the empty `.linker-options`
+sections Clang leaves in the objects become ordinary empty sections. Newer Go
+toolchains (seen with 1.27.4) refuse a library that has sections of that type,
+with "disallowed ELF embedded linker options section". If you see that error,
+your `libskia.a` predates this step: run `make deps` again.
+
 ## Vendored headers
 
 `deps/include/` is Skia's own `include/` tree at the pinned commit
