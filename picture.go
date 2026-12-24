@@ -105,3 +105,19 @@ func (p *Picture) Shader(l, t, r, b float32, lm *Matrix) *Shader {
 	}
 	return &Shader{ptr: shader}
 }
+
+// Image is the picture over (0,0)-(width,height) as an image, drawn into a
+// texture the first time a GPU canvas draws the image and kept there: no GL
+// context is needed here, and the texture is the one a GL surface of that
+// size would have held had the picture been drawn on it. The image holds the
+// picture itself, so p may be deleted. nil for an empty size.
+func (p *Picture) Image(width, height int) *Image {
+	if p == nil || p.ptr == nil || width <= 0 || height <= 0 {
+		return nil
+	}
+	img := C.goskia_image_from_picture(p.ptr, C.int(width), C.int(height))
+	if img == nil {
+		return nil
+	}
+	return &Image{ptr: img, width: width, height: height}
+}

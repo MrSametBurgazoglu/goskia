@@ -386,6 +386,7 @@ goskia_picture*  goskia_recorder_finish(goskia_recorder* r);
 void             goskia_recorder_delete(goskia_recorder* r);
 void             goskia_picture_delete(goskia_picture* p);
 size_t           goskia_picture_bytes(goskia_picture* p);
+goskia_image* goskia_image_from_picture(goskia_picture* p, int width, int height);
 void             goskia_canvas_draw_picture(goskia_canvas* c, goskia_picture* p, float dx, float dy);
 // SaveLayerRec with fBackdrop: the new layer starts as a copy of what is
 // already under bounds, run through `backdrop` — the pixels a

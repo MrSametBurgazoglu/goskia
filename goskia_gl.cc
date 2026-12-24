@@ -35,6 +35,7 @@
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "include/gpu/ganesh/gl/egl/GrGLMakeEGLInterface.h"
+#include "include/core/SkPicture.h"
 #include "include/core/SkYUVAInfo.h"
 #include "include/core/SkYUVAPixmaps.h"
 #include "include/gpu/ganesh/SkImageGanesh.h"
@@ -422,4 +423,16 @@ extern "C" goskia_image* goskia_image_from_yuv_planes(goskia_gl_context* c, int 
   auto* out = new goskia_image();
   out->image = std::move(image);
   return out;
+}
+
+struct goskia_picture { sk_sp<SkPicture> picture; };
+
+extern "C" goskia_image* goskia_image_from_picture(goskia_picture* p, int width, int height) {
+  if (!p || !p->picture || width <= 0 || height <= 0) return nullptr;
+  // Skia refuses a picture image with no colour space. sRGB is what an
+  // untagged surface's pixels are taken for wherever they are drawn.
+  auto image = SkImages::DeferredFromPicture(p->picture, SkISize::Make(width, height), nullptr, nullptr,
+                                             SkImages::BitDepth::kU8, SkColorSpace::MakeSRGB(), *goskia_gl_surface_props());
+  if (!image) return nullptr;
+  return new goskia_image{std::move(image)};
 }
